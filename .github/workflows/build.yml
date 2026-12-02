@@ -15,7 +15,7 @@ env:
   RACK_SDK_VERSION: 2.6.6
   # The engine: upstream chimera-vocal-synth at the pinned commit, plus rack-plugin/engine-fork.patch
   ENGINE_REPO: https://github.com/jamesondh/chimera-vocal-synth
-  ENGINE_COMMIT: 092b16ce12b927d473c884ca2dfae53ce1b995df
+  ENGINE_COMMIT: 9ce7771455630d616f29a4aa5cf1e152643ddb75
 
 jobs:
   build:
@@ -187,7 +187,7 @@ jobs:
           mkdir -p rack/plugins && zstd -dc "$FUNDAMENTAL" | tar -x -C rack/plugins
           bash rack-plugin/tests/ci.sh
 
-      # The engine's own tests (83, with golden outputs) on x86. Same Rust code on Windows.
+      # The engine's own tests (325, with golden outputs) on x86. Same Rust code on Windows.
       - name: Engine tests
         if: runner.os == 'Linux'
         working-directory: engine

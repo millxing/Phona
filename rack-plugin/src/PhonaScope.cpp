@@ -187,14 +187,17 @@ struct ScopeDisplay : TransparentWidget {
 			float db = 20.f * std::log10(std::max(1e-7f, amp / 5.f));
 			spec[k] = std::max(db, spec[k] * 0.55f + db * 0.45f); // fast attack, slow fall
 		}
-		// open quotient: the share of the cycle in which the folds are apart
+		// open quotient: the share of the cycle in which the folds are apart. Measured above the
+		// smallest opening of the cycle: a voice whose folds never close all the way (the female
+		// body since engine 9ce7771, or a breathy note) has a steady gap under its pulses, and
+		// counted from zero it read 1.00 on every note.
 		oq = 0.f;
 		if (v.n_scope > 0 && v.voicing > 0.2f) {
-			float mx = 0.f;
-			for (int i = 0; i < v.n_scope; i++) mx = std::max(mx, v.glottal_area[i]);
+			float mx = 0.f, mn = INFINITY;
+			for (int i = 0; i < v.n_scope; i++) { mx = std::max(mx, v.glottal_area[i]); mn = std::min(mn, v.glottal_area[i]); }
 			int open = 0;
-			for (int i = 0; i < v.n_scope; i++) open += v.glottal_area[i] > 0.1f * mx;
-			oq = mx > 0.f ? (float) open / v.n_scope : 0.f;
+			for (int i = 0; i < v.n_scope; i++) open += v.glottal_area[i] > mn + 0.1f * (mx - mn);
+			oq = mx > mn ? (float) open / v.n_scope : 0.f;
 		}
 		// vowel chart trail: while the voice sounds and the mouth is open
 		float lvl = outLevelDb(v);

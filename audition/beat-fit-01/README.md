@@ -41,6 +41,14 @@ Open: the table was fitted on the male body (the female one is about 8 dB quiete
 same timing); a hit that finds no prepared mouth of its sound sounds late; no accent yet;
 not tested in Rack itself.
 
+Engine 9ce7771 (2026-12-01, plugin 2.6.0). The table was not fitted again. The beat mouths keep
+two values of the old engine (lip opening rate, constriction noise gain; see `BeatVoice::new`),
+the snare's lung pressure went from 13.44 to 7.8 (`fit_Pf.json`, set by hand to bring back the
+old band shares), and `table.py` has a level trim (`TRIM_DB`). `eval_*.json` were made again on
+the new engine. Loss in Full / Eco, old engine -> new: kick 8.29 / 9.95 -> 8.29 / 9.95, snare
+15.41 / 19.83 -> 16.76 / 20.76, hat 8.63 / 9.57 -> 8.18 / 9.07. Hit energy against 2.5.0: within
+0.5 dB. Hold and tail times did not move. A/B files: `audition/upstream-update-02/`.
+
 Reproduce:
 
 ```sh

@@ -109,7 +109,7 @@ The plugin is C++ for Rack and Rust for the engine. You need the Rack SDK 2.6.6,
 
 ```sh
 git clone https://github.com/millxing/Phona && cd Phona
-git clone https://github.com/jamesondh/chimera-vocal-synth engine && git -C engine checkout 092b16ce
+git clone https://github.com/jamesondh/chimera-vocal-synth engine && git -C engine checkout 9ce7771
 git -C engine apply ../rack-plugin/engine-fork.patch
 # download Rack SDK 2.6.6 for your platform into sdk/Rack-SDK
 cd rack-plugin

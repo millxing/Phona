@@ -1,8 +1,8 @@
 diff --git a/crates/chimera/src/airway/network.rs b/crates/chimera/src/airway/network.rs
-index 455989e..1ba3660 100644
+index e8cc693..1d3d9b8 100644
 --- a/crates/chimera/src/airway/network.rs
 +++ b/crates/chimera/src/airway/network.rs
-@@ -259,6 +259,13 @@ pub struct AirwayNetwork {
+@@ -273,6 +273,13 @@ pub struct AirwayNetwork {
      half_l: Vec<f64>,
      half_r: Vec<f64>,
      sqrt_a: Vec<f64>,
@@ -16,7 +16,7 @@ index 455989e..1ba3660 100644
      flow_sum: Vec<f64>,
      /// external volume-velocity injection per node for the next step (cleared after use)
      pub ext_flow: Vec<f64>,
-@@ -371,6 +378,9 @@ impl AirwayNetwork {
+@@ -385,6 +392,9 @@ impl AirwayNetwork {
              half_l: Vec::new(),
              half_r: Vec::new(),
              sqrt_a: Vec::new(),
@@ -26,7 +26,7 @@ index 455989e..1ba3660 100644
              flow_sum: Vec::new(),
              ext_flow: Vec::new(),
              fixed: Vec::new(),
-@@ -511,6 +521,9 @@ impl AirwayNetwork {
+@@ -525,6 +535,9 @@ impl AirwayNetwork {
          self.wall_r = zf(n);
          self.wall_k = zf(n);
          self.wall_perim = zf(n);
@@ -36,7 +36,7 @@ index 455989e..1ba3660 100644
          self.wall_rad = zf(n);
          self.has_wall = vec![false; n];
          self.wall_y = zf(n);
-@@ -781,57 +794,87 @@ impl AirwayNetwork {
+@@ -839,57 +852,87 @@ impl AirwayNetwork {
          //    the split keeps mass conserved.
          let sq = self.squeeze_area;
          let vol_on = self.enable_volume_source;
@@ -147,7 +147,7 @@ index 455989e..1ba3660 100644
                                      inj[m] += share;
                                  }
                              }
-@@ -840,22 +883,23 @@ impl AirwayNetwork {
+@@ -898,22 +941,23 @@ impl AirwayNetwork {
                          inj[k] += raw;
                      }
                  }
@@ -179,7 +179,7 @@ index 455989e..1ba3660 100644
          // 2) turbulence noise → series pressure sources
          self.psrc.fill(0.0);
          if !self.noise.is_empty() {
-@@ -992,102 +1036,132 @@ impl AirwayNetwork {
+@@ -1050,102 +1094,132 @@ impl AirwayNetwork {
              }
          }
  
@@ -353,10 +353,10 @@ index 455989e..1ba3660 100644
          self.rad_prev_total = rad_total;
          self.out = out;
 diff --git a/crates/chimera/src/anatomy/human.rs b/crates/chimera/src/anatomy/human.rs
-index 62b7d26..e64bc7e 100644
+index 0ce85a5..7984f35 100644
 --- a/crates/chimera/src/anatomy/human.rs
 +++ b/crates/chimera/src/anatomy/human.rs
-@@ -638,6 +638,17 @@ pub struct HumanVocalTract {
+@@ -649,6 +649,17 @@ pub struct HumanVocalTract {
      pub contact_tip_n: Vec2,
      pub contact_body_n: Vec2,
      pub area_law: AreaLaw,
@@ -374,7 +374,7 @@ index 62b7d26..e64bc7e 100644
  }
  
  impl HumanVocalTract {
-@@ -658,6 +669,7 @@ impl HumanVocalTract {
+@@ -669,6 +680,7 @@ impl HumanVocalTract {
              contact_tip_n: v(0.0, -1.0),
              contact_body_n: v(0.0, -1.0),
              area_law: AreaLaw { pharynx: (2.0, 1.4), oral: (2.6, 1.4), front: (2.0, 1.4), ahead: (1.6, 1.4) },
@@ -382,7 +382,7 @@ index 62b7d26..e64bc7e 100644
          };
          let p = |x: f64, y: f64| t.p(x, y);
          // posterior pharyngeal wall, bottom → top (curving forward into nasopharynx roof)
-@@ -786,6 +798,8 @@ impl HumanVocalTract {
+@@ -797,6 +809,8 @@ impl HumanVocalTract {
          }
          // bridge to the uvula tip (velopharyngeal port window)
          let roof_start = outer.len();
@@ -391,7 +391,7 @@ index 62b7d26..e64bc7e 100644
          for i in (0..sc.vel_oral.len()).rev() {
              outer.push(sc.vel_oral[i]);
          }
-@@ -928,6 +942,7 @@ impl HumanVocalTract {
+@@ -939,6 +953,7 @@ impl HumanVocalTract {
          let y_phar_top = self.polar_c.y;
          let n_ph = 12usize;
          let mut split_index: i32 = -1;
@@ -399,7 +399,7 @@ index 62b7d26..e64bc7e 100644
          let teeth_idx;
          {
              let outer = &sc.outer;
-@@ -1021,6 +1036,7 @@ impl HumanVocalTract {
+@@ -1032,6 +1047,7 @@ impl HumanVocalTract {
                      grid.push(sample(m, 1));
                  }
              }
@@ -407,7 +407,7 @@ index 62b7d26..e64bc7e 100644
              // oral family: rays from a centre that glides from C1 (mid-oral) to C2 (behind the incisors)
              // while the angle sweeps back → up → forward; consecutive rays never cross inside the airway.
              let n_rad = 30;
-@@ -1222,6 +1238,30 @@ impl HumanVocalTract {
+@@ -1233,6 +1249,30 @@ impl HumanVocalTract {
          f.teeth_s = if teeth_idx < grid.len() { grid[teeth_idx].s } else { grid[last].s };
          f.lip_s = grid[last].s;
          f.pharynx_length = if split_index > 0 { grid[split_index as usize].s } else { grid[n_ph].s };
@@ -438,7 +438,7 @@ index 62b7d26..e64bc7e 100644
          f.length = f.lip_s;
          f.lip_area = grid[last].area;
  
-@@ -1414,7 +1454,14 @@ fn project_on(pl: &Polyline, cum: &[f64], px: f64, py: f64) -> Projection {
+@@ -1431,7 +1471,14 @@ fn project_on(pl: &Polyline, cum: &[f64], px: f64, py: f64) -> Projection {
              t
          };
          let (qx, qy) = (ax + ex * t, ay + ey * t);
@@ -455,7 +455,7 @@ index 62b7d26..e64bc7e 100644
              best = d;
              bs = cum[i] + t * sqrt(l2);
 diff --git a/crates/chimera/src/control/articulators.rs b/crates/chimera/src/control/articulators.rs
-index 8a41a99..72941b5 100644
+index e4356cc..9e19ba1 100644
 --- a/crates/chimera/src/control/articulators.rs
 +++ b/crates/chimera/src/control/articulators.rs
 @@ -67,6 +67,12 @@ pub struct ArticulatorBank {
@@ -489,11 +489,11 @@ index 8a41a99..72941b5 100644
 +                self.x.set(k, tgt);
 +                continue;
 +            }
-             self.x.set(k, x + self.v[i] * dt);
-         }
-     }
+             let mut nx = x + self.v[i] * dt;
+             // an articulator sent to zero (the velum raised, the tongue's sides back up) arrives
+             // asymptotically, which in floating point means among the denormals, for good
 diff --git a/crates/chimera/src/engine.rs b/crates/chimera/src/engine.rs
-index 2cfd051..030dde1 100644
+index c303090..a9457d5 100644
 --- a/crates/chimera/src/engine.rs
 +++ b/crates/chimera/src/engine.rs
 @@ -44,6 +44,9 @@ pub struct VoiceInfo {
@@ -533,30 +533,39 @@ index 2cfd051..030dde1 100644
      }
  
 -    fn make_voice(fs: f64, body: BodyMix) -> HumanVoice {
--        let mut v = HumanVoice::new(fs, body.body(), if fs > 60000.0 { 1 } else { 2 });
+-        let mut v = HumanVoice::new(fs, body.body(), oversample_for(fs));
 +    fn make_voice(fs: f64, body: BodyMix, eco: bool) -> HumanVoice {
 +        let mut v = if eco {
 +            HumanVoice::new_with(fs, body.body(), 1, ECO_MIN_SECTIONS)
 +        } else {
-+            HumanVoice::new(fs, body.body(), if fs > 60000.0 { 1 } else { 2 })
++            HumanVoice::new(fs, body.body(), oversample_for(fs))
 +        };
          v.set_source(&SourcePatch::f0(default_f0(body)));
          v
      }
-@@ -88,7 +107,7 @@ impl Engine {
+@@ -87,7 +106,7 @@ impl Engine {
+     /// new body's default), posture, breath. Allocates (a new airway network).
      pub fn set_body(&mut self, body: impl Into<BodyMix>) -> VoiceInfo {
          let body: BodyMix = body.into();
-         let body = BodyMix::new(body.female, body.child);
--        let prev = core::mem::replace(&mut self.voice, Self::make_voice(self.sample_rate, body));
-+        let prev = core::mem::replace(&mut self.voice, Self::make_voice(self.sample_rate, body, self.eco));
-         self.body = body;
-         let mut src = SourcePatch::from_source(&prev.source);
-         src.f0 = Some(default_f0(body));
+-        let mut next = Self::make_voice(self.sample_rate, BodyMix::new(body.female, body.child));
++        let mut next = Self::make_voice(self.sample_rate, BodyMix::new(body.female, body.child), self.eco);
+         self.install_voice(&mut next, body)
+     }
+ 
+@@ -96,7 +115,7 @@ impl Engine {
+     /// some of its buffers.
+     pub fn prepare_voice(sample_rate: f64, body: impl Into<BodyMix>) -> Box<HumanVoice> {
+         let body: BodyMix = body.into();
+-        let mut voice = Box::new(Self::make_voice(sample_rate, BodyMix::new(body.female, body.child)));
++        let mut voice = Box::new(Self::make_voice(sample_rate, BodyMix::new(body.female, body.child), false));
+         voice.render(&mut [0.0; SUB_BLOCK]);
+         voice
+     }
 diff --git a/crates/chimera/src/sources/glottis.rs b/crates/chimera/src/sources/glottis.rs
-index 83ce8e5..bffa4fe 100644
+index b75ac3f..54dd867 100644
 --- a/crates/chimera/src/sources/glottis.rs
 +++ b/crates/chimera/src/sources/glottis.rs
-@@ -72,6 +72,10 @@ pub const DEFAULT_GLOTTIS: GlottisParams = GlottisParams {
+@@ -75,6 +75,10 @@ pub const DEFAULT_GLOTTIS: GlottisParams = GlottisParams {
  pub struct ParametricGlottis {
      pub fs: f64,
      pub params: GlottisParams,
@@ -567,7 +576,7 @@ index 83ce8e5..bffa4fe 100644
      phase: f64,
      cycle_amp: f64,
      cycle_period_scale: f64,
-@@ -109,6 +113,7 @@ impl ParametricGlottis {
+@@ -112,6 +116,7 @@ impl ParametricGlottis {
          ParametricGlottis {
              fs,
              params: DEFAULT_GLOTTIS,
@@ -575,7 +584,7 @@ index 83ce8e5..bffa4fe 100644
              phase: 0.0,
              cycle_amp: 1.0,
              cycle_period_scale: 1.0,
-@@ -163,8 +168,12 @@ impl ParametricGlottis {
+@@ -166,8 +171,12 @@ impl ParametricGlottis {
          }
          let mut f0 = p.f0 * self.pitch_factor;
          // fry pulls the rate down toward ~45 Hz
@@ -591,14 +600,16 @@ index 83ce8e5..bffa4fe 100644
          self.f0_now = f0;
  
 diff --git a/crates/chimera/src/voice/human_airway.rs b/crates/chimera/src/voice/human_airway.rs
-index 0b3fbc9..2f5e727 100644
+index 8c934a5..c2a643f 100644
 --- a/crates/chimera/src/voice/human_airway.rs
 +++ b/crates/chimera/src/voice/human_airway.rs
-@@ -16,6 +16,14 @@ pub struct NoiseGains {
+@@ -41,6 +41,16 @@ pub struct NoiseGains {
      pub teeth: f64,
  }
  
-+/// Band limits (Hz) of each turbulence source: (lowpass, highpass).
++/// Band limits (Hz) of each turbulence source: (lowpass, highpass). The teeth source's top
++/// follows the jet (see `update_noise`): its lowpass here scales that top, as a share of
++/// `TEETH_LEVEL_HZ` (the default leaves it as it is).
 +#[derive(Clone, Copy, Debug)]
 +pub struct NoiseBands {
 +    pub glottis: (f64, f64),
@@ -609,8 +620,8 @@ index 0b3fbc9..2f5e727 100644
  #[derive(Clone, Debug)]
  pub struct HumanAirway {
      pub net: AirwayNetwork,
-@@ -43,6 +51,8 @@ pub struct HumanAirway {
-     pub or_len: f64,
+@@ -79,6 +89,8 @@ pub struct HumanAirway {
+     pub dx_stable: f64,
      /// noise gains (tunable)
      pub noise_gain: NoiseGains,
 +    /// noise band limits (tunable; the defaults are the engine's own)
@@ -618,7 +629,7 @@ index 0b3fbc9..2f5e727 100644
      /// max area change rate (cm²/s, body-scaled): a physiological guard against geometric jumps
      pub max_area_rate: f64,
      /// additional rate per cm² of current area (1/s)
-@@ -62,11 +72,21 @@ pub struct HumanAirway {
+@@ -103,11 +115,21 @@ pub struct HumanAirway {
      base_dt: f64,
      noise_list: Vec<NoiseSpec>,
      scratch_frame: HumanFrame,
@@ -640,7 +651,7 @@ index 0b3fbc9..2f5e727 100644
          let k = body.scale;
          let tract = HumanVocalTract::new(body);
          let mut net = AirwayNetwork::new(fs);
-@@ -74,8 +94,11 @@ impl HumanAirway {
+@@ -115,8 +137,9 @@ impl HumanAirway {
          // node counts from the shortest expected lengths (larynx raised, lips retracted)
          let ph_min_len = 8.7 * k * (0.55 + 0.45 * body.pharynx) - 1.6 * k;
          let or_min_len = 8.3 * k - 1.0 * k;
@@ -649,29 +660,18 @@ index 0b3fbc9..2f5e727 100644
 +        let min_n = min_sections.max(2) as f64;
 +        let n_ph = min_n.max((ph_min_len / dx_min).floor()) as usize;
 +        let n_or = min_n.max((or_min_len / dx_min).floor()) as usize;
-+        // the piriform fossa: 3 sections, fewer only when 3 would break the Courant limit (eco)
-+        let n_fossa = if min_sections >= 8 { 3 } else { js_max(1.0, js_min(3.0, ((2.0 * k) / dx_min).floor())) as usize };
  
          let tr_len = 12.0 * k;
          let trachea = net.add_tube(TubeSpec::new("trachea", js_max(6.0, (tr_len / js_max(dx_min, 0.9 * k)).floor()) as usize, tr_len, Area::Uniform(2.5 * k * k)).wall(Some(WALL_TRACHEA)));
-@@ -99,7 +122,7 @@ impl HumanAirway {
-             })
-             .collect();
-         let nasal = net.add_tube(TubeSpec::new("nasal", n_na, na_len, Area::Profile(na_areas)).wall(Some(WALL_NASAL)).perimeter(3.2).viscous(2.5));
--        let fossa = net.add_tube(TubeSpec::new("piriform", 3, 2.0 * k, Area::Uniform(0.9 * k * k)).wall(Some(WALL_SOFT)).perimeter(1.3));
-+        let fossa = net.add_tube(TubeSpec::new("piriform", n_fossa, 2.0 * k, Area::Uniform(0.9 * k * k)).wall(Some(WALL_SOFT)).perimeter(1.3));
- 
-         let lungs = net.add_pressure_node("lungs");
-         let tr_a = 2.5 * k * k;
-@@ -140,6 +163,7 @@ impl HumanAirway {
-             ph_len: 8.8,
+@@ -193,6 +216,7 @@ impl HumanAirway {
              or_len: 8.3,
-             noise_gain: NoiseGains { glottis: 3.2e-6, constriction: 2.2e-6, teeth: 3.0e-6 },
-+            noise_band: NoiseBands { glottis: (3500.0, 300.0), constriction: (2600.0, 350.0), teeth: (5000.0, 1200.0) },
+             dx_stable: (C_SOUND / fs) / 0.97,
+             noise_gain: NoiseGains { glottis: 3.2e-6, constriction: 1.364e-6, teeth: 3.0e-6 },
++            noise_band: NoiseBands { glottis: (3500.0, 300.0), constriction: (2600.0, 350.0), teeth: (TEETH_LEVEL_HZ, TEETH_HIGHPASS_HZ) },
              max_area_rate: 45.0,
              area_rate_gain: 40.0,
              seal_rate: 5.0,
-@@ -150,6 +174,7 @@ impl HumanAirway {
+@@ -204,6 +228,7 @@ impl HumanAirway {
              base_dt: 0.0,
              noise_list: Vec::with_capacity(8),
              scratch_frame: HumanFrame::with_capacity(),
@@ -679,7 +679,7 @@ index 0b3fbc9..2f5e727 100644
          }
      }
  
-@@ -181,8 +206,15 @@ impl HumanAirway {
+@@ -235,8 +260,15 @@ impl HumanAirway {
  
      fn commit(&mut self, a: &HumanArtic, dt: f64) -> &HumanFrame {
          // compute into the frame kept from last time (its buffers are reused)
@@ -696,7 +696,7 @@ index 0b3fbc9..2f5e727 100644
          let (ph_len, or_len) = self.tract.resample(a, &f, &mut self.ph_areas, &mut self.or_areas, Some(&mut self.ph_min), Some(&mut self.or_min));
          if dt > 0.0
              && let Some(base) = &self.base
-@@ -265,10 +297,11 @@ impl HumanAirway {
+@@ -331,10 +363,11 @@ impl HumanAirway {
      /// Register turbulence sources: glottis, narrowest supraglottal constriction, teeth obstacle.
      fn update_noise(&mut self, f: &HumanFrame) {
          let g = self.noise_gain;
@@ -709,7 +709,7 @@ index 0b3fbc9..2f5e727 100644
          // narrowest open point in pharynx+oral (global position index p over concatenated tubes)
          let (n_ph, n_or) = (self.n_ph, self.n_or);
          let mut min_a = f64::INFINITY;
-@@ -304,7 +337,7 @@ impl HumanAirway {
+@@ -371,7 +404,7 @@ impl HumanAirway {
              let fwd = to_branch((n_tot - 2).min(min_i + off));
              let bwd = to_branch(0.max(min_i - off));
              if src >= 0 && fwd >= 0 && bwd >= 0 {
@@ -718,20 +718,24 @@ index 0b3fbc9..2f5e727 100644
                  // obstacle source: a narrow anterior jet impinging on the incisors (sibilants)
                  let s_min = if min_i < n_ph_i { (min_i as f64 + 0.5) * dx_ph } else { self.ph_len + ((min_i - n_ph_i) as f64 + 0.5) * dx_or };
                  let behind = (f.teeth_s - s_min) / self.body.scale;
-@@ -315,7 +348,7 @@ impl HumanAirway {
-                     let teeth_i = n_ph_i + js_min((n_or - 2) as f64, js_max(0.0, js_round((f.teeth_s - self.ph_len) / dx_or))) as isize;
-                     let tb = to_branch(teeth_i);
-                     if tb >= 0 {
--                        list.push(NoiseSpec::new(src as usize, tb as usize, bwd as usize, g.teeth * wt).band(5000.0, 1200.0));
-+                        list.push(NoiseSpec::new(src as usize, tb as usize, bwd as usize, g.teeth * wt).band(nb.teeth.0, nb.teeth.1));
+@@ -393,9 +426,9 @@ impl HumanAirway {
+                         let v_jet = self.net.u[src as usize].abs() / a_jet;
+                         let d_jet = 2.0 * sqrt(a_jet / PI);
+                         let eddy = js_max(d_jet, JET_SPREAD * (f.teeth_s - s_min));
+-                        let top = TEETH_STROUHAL * (v_jet * d_jet / (eddy * eddy));
+-                        let spread = sqrt(TEETH_LEVEL_HZ / js_max(top, TEETH_HIGHPASS_HZ));
+-                        list.push(NoiseSpec::new(src as usize, tb as usize, bwd as usize, g.teeth * wt * spread).band(top, TEETH_HIGHPASS_HZ));
++                        let top = TEETH_STROUHAL * (v_jet * d_jet / (eddy * eddy)) * (nb.teeth.0 / TEETH_LEVEL_HZ);
++                        let spread = sqrt(TEETH_LEVEL_HZ / js_max(top, nb.teeth.1));
++                        list.push(NoiseSpec::new(src as usize, tb as usize, bwd as usize, g.teeth * wt * spread).band(top, nb.teeth.1));
                      }
                  }
              }
 diff --git a/crates/chimera/src/voice/human_voice.rs b/crates/chimera/src/voice/human_voice.rs
-index 9092506..0841f9d 100644
+index f3254d9..85501c1 100644
 --- a/crates/chimera/src/voice/human_voice.rs
 +++ b/crates/chimera/src/voice/human_voice.rs
-@@ -196,14 +196,29 @@ pub struct HumanVoice {
+@@ -252,6 +252,16 @@ pub struct HumanVoice {
      lim_release: f64,
      /// tissue may compress this far (cm) before the palate stops the articulator
      pub max_penetration: f64,
@@ -745,8 +749,10 @@ index 9092506..0841f9d 100644
 +    /// Scales the vibrating fold area (1 = normal). 0 leaves only the static leak (abduction and
 +    /// chink), so the folds are silent and an external excitation can take their place.
 +    pub fold_scale: f64,
+     /// pitch bend (ratio), on top of whatever sets the pitch
+     pub bend: f64,
  }
- 
+@@ -268,9 +278,14 @@ pub fn oversample_for(fs_out: f64) -> usize {
  impl HumanVoice {
      /// A voice rendering at `fs_out`, simulating at `fs_out · oversample`.
      pub fn new(fs_out: f64, body: HumanBody, oversample: usize) -> Self {
@@ -762,27 +768,27 @@ index 9092506..0841f9d 100644
          let n_tract = airway.n_ph + airway.n_or;
          let mut v = HumanVoice {
              fs_out,
-@@ -250,6 +265,9 @@ impl HumanVoice {
+@@ -318,6 +333,9 @@ impl HumanVoice {
              lim_hold_n: crate::math::js_round(0.025 * fs_out) as i64,
              lim_release: exp(-1.0 / (0.2 * fs_out)),
              max_penetration: 0.1,
 +            limiter: true,
 +            ext_in: 0.0,
 +            fold_scale: 1.0,
+             bend: 1.0,
          };
          let x = v.artic.x;
-         v.airway.apply(&x, 0.0);
-@@ -309,7 +327,7 @@ impl HumanVoice {
-         let s = self.source;
-         let g = &mut self.glottis.params;
+@@ -381,7 +399,7 @@ impl HumanVoice {
          let k2 = self.airway.body.scale * self.airway.body.scale;
--        g.amplitude = 0.17 * k2 * (if s.voiced { 1.0 } else { 0.0 });
-+        g.amplitude = 0.17 * k2 * (if s.voiced { 1.0 } else { 0.0 }) * self.fold_scale;
-         g.abduction = (if s.voiced { 0.1 * s.breathiness * s.breathiness } else { 0.2 + 0.1 * s.breathiness }) * k2;
-         self.base_abduction = g.abduction;
-         self.base_closure = 0.0;
-@@ -362,6 +380,9 @@ impl HumanVoice {
-                 net.set_fixed_pressure(lungs, self.p_lung_now);
+         // the pulse's peak area is the vibrating fold's length by how far its edge swings
+         let body = self.airway.body;
+-        g.amplitude = 0.17 * body.fold_length * body.scale * (if s.voiced { 1.0 } else { 0.0 });
++        g.amplitude = 0.17 * body.fold_length * body.scale * (if s.voiced { 1.0 } else { 0.0 }) * self.fold_scale;
+         // A source change in the middle of a scored note keeps what the score has put on the
+         // abduction, the vibrato and the effort (the control step sets them again): dropping them
+         // until that step made a stream of changes (aftertouch) crackle.
+@@ -449,6 +467,9 @@ impl HumanVoice {
+                 net.set_fixed_pressure(lungs, self.p_lung_now + lung_excess * self.lung_flow);
                  let a = self.glottis.next(net.p[sub_node] - net.p[supra]);
                  net.set_port_area(gp, a);
 +                if self.ext_in != 0.0 {
@@ -791,7 +797,7 @@ index 9092506..0841f9d 100644
                  let y = net.step();
                  if self.dec.push(y) {
                      // output sample
-@@ -383,12 +404,14 @@ impl HumanVoice {
+@@ -470,12 +491,14 @@ impl HumanVoice {
                      } else {
                          self.lim_env *= self.lim_release;
                      }

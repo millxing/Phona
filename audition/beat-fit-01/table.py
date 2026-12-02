@@ -2,7 +2,7 @@
 """Write rack-plugin/rust/src/beat_fit_table.rs from fit_<sound>.json and eval_<sound>.json.
 
 Usage: table.py      (run from anywhere; reads the files beside this script)
-The output gain of each sound sets its peak level: kick 0.6, snare 0.5, hat 0.3.
+The output gain of each sound sets its peak level: kick 0.6, snare 0.5, hat 0.3, then TRIM_DB.
 """
 import json
 from pathlib import Path
@@ -10,6 +10,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "rack-plugin" / "rust" / "src" / "beat_fit_table.rs"
 PEAK = {"B": 0.6, "Pf": 0.5, "t": 0.3}
+# Level trim (dB) on top of that. Engine 9ce7771 changed the snare and the hat a little (see the
+# README); a single hit's peak then says little about its loudness. These values keep each hit's
+# energy where it was with engine 092b16c (plugin 2.5.0), as the mean of Full and Eco.
+TRIM_DB = {"B": 0.0, "Pf": -1.5, "t": 0.35}
 ARTIC = {"jaw": "Jaw", "tbX": "TbX", "tbY": "TbY", "ttX": "TtX", "ttY": "TtY", "lipAp": "LipAp", "larynx": "Larynx", "labiodental": "Labiodental"}
 SOURCE = {"abduction": "ABDUCTION", "breath": "BREATH", "closure": "CLOSURE"}
 FIELD = {"t0": "Shift", "dur": "Dur", "ri": "RampIn", "ro": "RampOut", "str": "Strength", "spd": "Speed"}
@@ -48,7 +52,7 @@ def entry(sound):
             f"        pressure: {g('press', 8)},\n"
             f"        posture: [{g('pj', 0)}, {g('pl', 0)}, {g('pt', 0)}],\n"
             f"        hp: {g('hp', 0)},\n"
-            f"        gain: {num(PEAK[sound] / peak)},\n"
+            f"        gain: {num(PEAK[sound] / peak * 10 ** (TRIM_DB[sound] / 20))},\n"
             f"        shelf: ({g('shf', 120)}, {g('shg', 0)}),\n"
             f"        peak: ({g('pkf', 1000)}, {g('pkg', 0)}, {g('pkq', 1)}),\n"
             f"        lp: {num(lp)},\n"

@@ -7,7 +7,7 @@ pub(crate) const BEAT_FIT: [BeatFit; 3] = [
         pressure: 8.0,
         posture: [0.201446, 0.211679, 0.216114],
         hp: 34.8057,
-        gain: 7.81181,
+        gain: 7.81178,
         shelf: (121.145, -4.49945),
         peak: (453.255, -9.41334, 3.37465),
         lp: 5493.58,
@@ -36,10 +36,10 @@ pub(crate) const BEAT_FIT: [BeatFit; 3] = [
     BeatFit {
         noise: [2.21255, 0.935457, 2.36817],
         bands: [(2011.3, 356.513), (18702.7, 1143.11), (8120.87, 587.835)],
-        pressure: 13.4429,
+        pressure: 7.8,
         posture: [0.269113, -0.0596413, 0.0],
         hp: 31.1582,
-        gain: 8.1872,
+        gain: 9.09412,
         shelf: (129.859, 0.874096),
         peak: (3582.44, 7.62957, 1.50529),
         lp: 3516.26,
@@ -65,7 +65,7 @@ pub(crate) const BEAT_FIT: [BeatFit; 3] = [
         ],
         extra: &[],
         hold: 0.0784583,
-        tail: 0.285938,
+        tail: 0.286625,
     },
     // t: loss 4.57
     BeatFit {
@@ -74,7 +74,7 @@ pub(crate) const BEAT_FIT: [BeatFit; 3] = [
         pressure: 15.8743,
         posture: [0.0, 0.257133, 0.0458362],
         hp: 64.6994,
-        gain: 0.594616,
+        gain: 0.564874,
         shelf: (133.743, -0.267773),
         peak: (683.065, 0.0576634, 1.15262),
         lp: 10724.8,
@@ -101,6 +101,6 @@ pub(crate) const BEAT_FIT: [BeatFit; 3] = [
         ],
         extra: &[],
         hold: 0.105167,
-        tail: 0.187146,
+        tail: 0.187271,
     },
 ];

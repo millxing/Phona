@@ -1,7 +1,7 @@
 # macOS
 .DS_Store
 
-# Third-party: upstream engine is its own git clone (pinned 092b16ce), SDK is a download
+# Third-party: upstream engine is its own git clone (pinned 9ce7771), SDK is a download
 /upstream/
 /sdk/
 

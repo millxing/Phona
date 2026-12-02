@@ -662,8 +662,8 @@ struct ViewDisplay : TransparentWidget {
 			Pts ary = ellipse(c.plus(Vec(-u - 0.12f, side * (back + 0.22f))), 0.2f, 0.16f, 0.f, 16);
 			beam(vg, ary, V_BLUE_MID, 1.f, 0.8f * dim);
 		}
-		// glottal airflow: amber in the opening, by lung pressure and how open it is
-		float air = live ? clamp(f.p_lung / 8.f, 0.f, 1.f) * clamp((back + 0.5f * vib) / 0.35f, 0.f, 1.f) : 0.f;
+		// glottal airflow: amber in the opening, by lung pressure (7.2 = the engine's value at EFFORT 100 %) and how open it is
+		float air = live ? clamp(f.p_lung / 7.2f, 0.f, 1.f) * clamp((back + 0.5f * vib) / 0.35f, 0.f, 1.f) : 0.f;
 		if (air > 0.02f) {
 			Pts l = edge(-1.f, 0.5f * vib), rr = edge(1.f, 0.5f * vib);
 			nvgGlobalCompositeOperation(vg, NVG_LIGHTER);

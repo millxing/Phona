@@ -388,7 +388,7 @@ fn bare(segs: &[Segment], body: BodyMix) -> Vec<Segment> {
 fn plan_on(s: &Syllable, body: BodyMix) -> Vec<Gesture> {
     let mut segs = bare(&s.onset, body);
     let parts = diphthong_parts(&s.nucleus.ipa);
-    segs.push(Segment { ipa: parts.map_or(s.nucleus.ipa.clone(), |p| p.0.to_string()), dur: Some(30.0), f0: Some(220.0), stress: Some(1), word_end: None });
+    segs.push(Segment { ipa: parts.map_or(s.nucleus.ipa.clone(), |p| p.0.to_string()), dur: Some(30.0), f0: Some(220.0), stress: Some(1), ..Default::default() });
     plan_utterance(&segs, &PlanOptions { body, t0: ON_T0, f0: Some(220.0), intonation: Some(Intonation::Flat), open_end: Some(true), ..Default::default() }).gestures
 }
 
@@ -396,7 +396,7 @@ fn plan_on(s: &Syllable, body: BodyMix) -> Vec<Gesture> {
 fn plan_off(s: &Syllable, body: BodyMix) -> Vec<Gesture> {
     let mut segs: Vec<Segment> = Vec::new();
     if let Some((_, b)) = diphthong_parts(&s.nucleus.ipa) {
-        segs.push(Segment { ipa: b.to_string(), dur: Some(0.07), stress: Some(1), f0: Some(220.0), word_end: None });
+        segs.push(Segment { ipa: b.to_string(), dur: Some(0.07), stress: Some(1), f0: Some(220.0), ..Default::default() });
     }
     segs.extend(bare(&s.coda, body));
     if segs.is_empty() {
@@ -604,6 +604,9 @@ enum BeatState {
     Firing,
 }
 
+/// The engine's constriction noise gain when the beat table was fitted (see `BeatVoice::new`).
+const BEAT_CONSTRICTION_GAIN: f64 = 2.2e-6;
+
 /// One mouth for one beat sound. A sound takes 80 to 170 ms from the start of its gestures to
 /// the burst (the mouth has to close and build pressure), which a played instrument cannot have
 /// as latency, and a single mouth that starts the next sound cuts the one before. So each
@@ -645,6 +648,15 @@ impl BeatVoice {
         engine.voice_mut().artic.settle = true;
         engine.voice_mut().limiter = false;
         engine.voice_mut().fold_scale = 0.0;
+        // The beat table was fitted to human hits on engine 092b16c. Engine 9ce7771 changed two
+        // things under it, good for speech and wrong for these sounds, so the beat mouths keep
+        // the old values: lips that part at the full rate from contact (the new slow start, made
+        // against a /p/ thump, halved the kick and put a noise 80 ms before it), and the
+        // constriction noise gain (now x 0.62). With both, kick and hat measure as before
+        // (audition/beat-fit-01); the snare's lung pressure was also moved, see its README.
+        let airway = &mut engine.voice_mut().airway;
+        airway.lip_open_rate = airway.max_area_rate;
+        airway.noise_gain.constriction = BEAT_CONSTRICTION_GAIN;
         engine.set_gate(0.0);
         let noise_base = engine.voice().airway.noise_gain;
         let visc = engine.voice().airway.net.viscous_scale;
@@ -670,7 +682,7 @@ impl BeatVoice {
     /// The sound's settings of the voice and of the output. Real-time safe.
     fn apply(&mut self, fit: &BeatFit, fs: f64) {
         let body = self.engine.info().body;
-        self.engine.set_source(&SourcePatch { pressure: Some(fit.pressure), ..SourcePatch::from_source(&DEFAULT_SOURCE) });
+        self.engine.set_source(&SourcePatch { pressure: Some(fit.pressure * LUNG_SCALE), ..SourcePatch::from_source(&DEFAULT_SOURCE) });
         self.engine.voice_mut().glottis.fry_pull = None;
         let (g, b) = (self.noise_base, fit.bands);
         let airway = &mut self.engine.voice_mut().airway;
@@ -959,6 +971,9 @@ const EXT_REF_HZ: f64 = 130.81;
 /// raw RMS level (dBFS, panel defaults, limiter off) every 3 semitones
 /// from C2, per vowel; the gain brings each point to its target (`LEVEL_TARGET_DB` plus
 /// `VOWEL_TARGET_DB`). The EFFORT dynamics are left alone. Measure with examples/levelmap.rs.
+/// Engine 9ce7771 (2.6.0): each point moved by the measured change of the smoothed raw level
+/// between the two engines (mean of Full and Eco, which agree within 0.5 dB): male +1 dB at C2
+/// falling to 0 at C4, female +1 to +4 dB (her source is new).
 // vowel mean; single notes still stand up to 6 dB over their target where a harmonic sits on a formant
 const LEVEL_TARGET_DB: f64 = -15.0;
 /// Target per vowel (i e a o u) against `LEVEL_TARGET_DB`: the closed vowels stay about 3 dB under
@@ -969,42 +984,42 @@ const LEVEL_N: usize = 17; // C2 .. C6 in minor thirds
 const LEVEL_MAX_BOOST_DB: f64 = 18.0;
 const LEVEL_DB: [[[f64; 5]; LEVEL_N]; 2] = [
     [
-        [-27.8, -26.3, -26.2, -26.5, -29.1],
-        [-26.6, -24.7, -24.8, -24.8, -27.8],
-        [-24.7, -22.3, -22.3, -22.2, -25.8],
-        [-22.9, -19.8, -19.5, -19.5, -23.9],
-        [-21.1, -17.6, -16.1, -16.9, -22.0],
-        [-19.6, -15.2, -12.6, -14.6, -20.3],
-        [-18.5, -13.4, -9.4, -12.5, -18.9],
-        [-17.6, -11.8, -7.3, -10.9, -17.9],
-        [-16.6, -11.4, -5.2, -9.9, -17.1],
-        [-15.5, -10.8, -3.9, -9.7, -15.9],
-        [-14.9, -9.2, -2.4, -8.9, -14.3],
-        [-15.1, -7.1, -1.9, -7.3, -13.2],
-        [-15.8, -6.7, -1.7, -6.5, -14.0],
-        [-16.0, -7.3, -1.4, -6.5, -15.8],
-        [-14.3, -6.6, -0.2, -6.8, -15.6],
-        [-12.0, -3.6, 1.3, -5.8, -13.3],
-        [-10.0, -1.0, 1.7, -6.0, -10.5],
+        [-26.8, -25.3, -25.3, -25.6, -28.3],
+        [-25.7, -23.7, -24.0, -23.9, -27.0],
+        [-24.0, -21.5, -21.5, -21.4, -25.1],
+        [-22.4, -19.1, -18.8, -18.9, -23.4],
+        [-20.8, -17.1, -15.6, -16.4, -21.7],
+        [-19.5, -14.9, -12.2, -14.3, -20.2],
+        [-18.6, -13.3, -9.1, -12.4, -18.9],
+        [-17.8, -11.8, -7.2, -10.9, -18.1],
+        [-16.8, -11.5, -5.2, -10.0, -17.3],
+        [-15.7, -11.0, -3.9, -9.9, -16.1],
+        [-15.1, -9.4, -2.5, -9.2, -14.6],
+        [-15.3, -7.3, -2.1, -7.6, -13.5],
+        [-16.2, -7.2, -2.0, -6.9, -14.4],
+        [-16.5, -7.9, -1.8, -7.0, -16.2],
+        [-14.7, -7.0, -0.5, -7.1, -15.9],
+        [-12.2, -3.8, 1.3, -5.8, -13.3],
+        [-10.1, -1.0, 1.9, -5.8, -10.3],
     ],
     [
-        [-33.9, -33.7, -33.6, -34.1, -35.4],
-        [-32.4, -32.1, -32.2, -32.5, -34.0],
-        [-30.1, -29.5, -29.9, -29.9, -31.7],
-        [-27.8, -26.8, -27.3, -27.2, -29.3],
-        [-25.9, -24.3, -24.6, -24.6, -27.2],
-        [-23.9, -22.3, -21.4, -22.4, -25.3],
-        [-22.2, -20.0, -18.0, -20.1, -23.5],
-        [-20.6, -18.0, -14.5, -17.8, -21.9],
-        [-20.1, -16.7, -12.4, -16.3, -20.9],
-        [-19.8, -17.1, -10.8, -16.3, -20.6],
-        [-18.5, -16.3, -9.3, -16.0, -19.2],
-        [-16.8, -14.0, -7.2, -14.5, -17.3],
-        [-16.8, -12.1, -6.9, -13.2, -16.6],
-        [-18.0, -12.6, -6.9, -13.0, -18.2],
-        [-18.3, -13.9, -6.3, -12.8, -19.2],
-        [-16.3, -13.5, -3.8, -10.9, -17.9],
-        [-14.1, -12.2, -2.2, -8.2, -15.2],
+        [-32.5, -32.2, -32.0, -32.9, -33.9],
+        [-31.2, -31.0, -30.9, -31.6, -32.7],
+        [-29.1, -29.1, -29.2, -29.6, -30.7],
+        [-27.0, -26.7, -27.3, -27.3, -28.5],
+        [-25.1, -24.0, -25.1, -24.4, -26.3],
+        [-22.9, -21.8, -22.3, -21.9, -24.1],
+        [-21.2, -19.6, -19.0, -19.8, -22.3],
+        [-19.7, -17.5, -15.5, -17.5, -20.8],
+        [-18.8, -16.0, -13.2, -15.6, -19.5],
+        [-17.6, -15.8, -10.9, -15.1, -18.4],
+        [-15.7, -14.3, -8.5, -14.0, -16.6],
+        [-13.8, -11.5, -5.9, -11.5, -14.3],
+        [-14.8, -9.9, -5.6, -10.0, -13.6],
+        [-16.8, -11.1, -5.8, -10.1, -15.8],
+        [-17.4, -12.4, -4.7, -9.8, -16.9],
+        [-15.0, -11.6, -1.4, -7.4, -14.9],
+        [-12.3, -9.7, 1.0, -4.1, -11.2],
     ],
 ]; // [male, female][note][vowel i e a o u], smoothed along pitch: the trend, not each formant peak
 
@@ -1023,12 +1038,23 @@ fn level_gain(f0: f64, female: f64, vowel: f64) -> f64 {
     10f64.powf((target - raw).min(LEVEL_MAX_BOOST_DB) / 20.0)
 }
 
+/// The wrapper's lung pressure (8 = the EFFORT control at its default) to the engine's.
+///
+/// Up to engine 092b16c the lungs' port also resisted the steady breath flow, so the folds read
+/// about 7.2 of a lung pressure of 8. Engine 9ce7771 took that loss out and moved its default
+/// to 7.2. This factor keeps every wrapper value (the control, the breathiness compensation, the
+/// beat table) on the old scale. A scale follows the old level curve along EFFORT within about
+/// 1 dB; a fixed offset of 0.8 left EFFORT at 37 % nearly silent (examples/effort.rs).
+const LUNG_SCALE: f64 = 0.9;
+
 /// Breathiness compensation: (lung pressure factor, aspiration noise gain factor).
 ///
 /// Pressure: breathiness holds the folds apart (abduction 0.1·b²), which costs about 9 dB at
 /// b = 1 and 20+ dB at b = 1.5 with a fixed lung pressure. A singer pushes more air to keep a
 /// breathy note loud, so the pressure rises with b² (8 → 15 holds the level up to b = 1; the
-/// engine takes at most 20).
+/// engine takes at most 20). The female body takes 45 % less of that rise since engine 9ce7771:
+/// her new source (shorter folds, a longer open phase) loses less level when the folds part, and
+/// with the full rise BREATHY 1 was 3 to 5 dB louder than before (examples/breathlevel.rs).
 ///
 /// Noise: with the engine's stock gain the air noise stays 10+ dB under the voice until b ≈ 1.4,
 /// so the knob only sounded like a softer voice. The gain rises quickly and levels off near ×15:
@@ -1037,8 +1063,8 @@ fn level_gain(f0: f64, female: f64, vowel: f64) -> f64 {
 ///
 /// Both factors are 1 at the engine's default breathiness (0.15). Measure with
 /// examples/breathsweep.rs and examples/breathy.rs.
-fn breath_comp(b: f64) -> (f64, f64) {
-    let pressure = 1.0 + 0.875 * (b * b - 0.0225).max(0.0);
+fn breath_comp(b: f64, female: f64) -> (f64, f64) {
+    let pressure = 1.0 + 0.875 * (1.0 - 0.45 * female.clamp(0.0, 1.0)) * (b * b - 0.0225).max(0.0);
     let noise = 1.0 + 14.0 * (1.0 - (-3.0 * (b - 0.15).max(0.0)).exp());
     (pressure, noise)
 }
@@ -1224,12 +1250,12 @@ pub extern "C" fn chim_set(v: *mut ChimVoice, p: *const ChimParams) {
     }
     let r = catch_unwind(AssertUnwindSafe(|| {
         let breathiness = fin(p.breathiness, 0.0, 1.5, 0.15);
-        let (press_k, noise_k) = breath_comp(breathiness);
+        let (press_k, noise_k) = breath_comp(breathiness, v.female);
         let f0 = fin(p.f0, 30.0, 1500.0, 110.0);
         let (fry, fry_pull) = fry_map(f0, fin(p.fry, 0.0, 1.0, 0.0));
         let src = SourcePatch {
             f0: Some(f0),
-            pressure: Some((fin(p.pressure, 0.0, 20.0, 8.0) * press_k).min(20.0)),
+            pressure: Some((fin(p.pressure, 0.0, 20.0, 8.0) * press_k).min(20.0) * LUNG_SCALE),
             breathiness: Some(breathiness),
             tension: Some(fin(p.tension, -0.5, 1.5, 0.5)),
             brightness: Some(fin(p.brightness, -0.5, 1.5, 0.25)),

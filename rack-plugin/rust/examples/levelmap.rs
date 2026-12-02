@@ -1,9 +1,10 @@
 //! RMS level (dBFS) against pitch (C2..C6 in minor thirds) for each body and vowel, at panel
 //! defaults. Arg 1: "raw" = level correction off (the numbers for LEVEL_DB), else corrected.
-//! Prints per-vowel levels, the vowel mean and the largest peak.
+//! Prints per-vowel levels, the vowel mean and the largest peak. Env ECO=1 = the Eco quality.
 use chimera_rack::*;
 fn main() {
     let raw = std::env::args().nth(1).as_deref() == Some("raw");
+    let eco = std::env::var("ECO").is_ok() as i32;
     for (female, name) in [(0.0, "male"), (1.0, "female")] {
         println!("{name}  ({})   i      e      a      o      u    | mean    peak", if raw { "raw" } else { "corrected" });
         let mut means = vec![];
@@ -12,7 +13,7 @@ fn main() {
             print!("{f0:7.1} Hz ");
             let (mut sum, mut pk) = (0.0, 0f32);
             for vowel in 0..5 {
-                let v = chim_new(48000.0, female, 0.0);
+                let v = chim_new_eco(48000.0, female, 0.0, eco);
                 chim_set_leveling(v, if raw { 0 } else { 1 });
                 let p = ChimParams { f0, pressure: 8.0, breathiness: 0.15, tension: 0.5, brightness: 0.25, roughness: 0.1, vib_depth: 0.0, vib_rate: 5.5, vowel: vowel as f64, gate: 1.0, glide: 0.06, fry: 0.0, velum: -0.25 + 1.65 * 0.06, larynx: 0.0, ventricular: 0.0 };
                 chim_set(v, &p);

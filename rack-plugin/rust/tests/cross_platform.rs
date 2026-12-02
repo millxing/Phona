@@ -86,12 +86,12 @@ fn beat(female: f64) -> Vec<f32> {
 #[test]
 fn same_samples_as_macos() {
     let cases: [(&str, fn(f64) -> Vec<f32>, f64, u64); 6] = [
-        ("sung male", sung, 0.0, 0x391674826b56a44b),
-        ("sung female", sung, 1.0, 0xa5d055ca33047af1),
-        ("lyrics male", lyrics, 0.0, 0xb8a2569565f9c7ea),
-        ("lyrics female", lyrics, 1.0, 0xf8a2bea22cbaf9fa),
-        ("beatbox male", beat, 0.0, 0x022cae749a5426c4),
-        ("beatbox female", beat, 1.0, 0x0224657ee6492d57),
+        ("sung male", sung, 0.0, 0x255c33b631e3f045),
+        ("sung female", sung, 1.0, 0xdac556bba26aa95a),
+        ("lyrics male", lyrics, 0.0, 0x19f6d8a85b602cf4),
+        ("lyrics female", lyrics, 1.0, 0xdf4dfe8bdf8583f2),
+        ("beatbox male", beat, 0.0, 0x865ed63207ac6230),
+        ("beatbox female", beat, 1.0, 0xbe631433b8f54dbd),
     ];
     let print = std::env::var_os("PHONA_PRINT_CHECKSUMS").is_some();
     let mut failed = Vec::new();

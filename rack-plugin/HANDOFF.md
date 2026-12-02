@@ -1,5 +1,72 @@
 # Phona — VCV Rack plugin: handoff
 
+## Engine update to 9ce7771 (2026-12-01, version 2.6.0)
+
+**Objective and status.** The engine fork moved from upstream 092b16c to 9ce7771 (292 commits).
+The user compared old and new renders (`audition/upstream-update-01/`) and preferred the new
+engine. All local tests pass. Not done: the user's listening check in Rack, CI on the other three
+platforms, notarization, release.
+
+**What the new engine gives** (measured through the wrapper, M4 Max, 48 kHz):
+- Female voice: new source (shorter folds, longer open phase). H1-H2 is 3 to 4 dB higher and the
+  2-5 kHz band is 2 to 4 dB lower: softer, less buzzy. The male tone is the same within 0.5 dB.
+- [s] and [sh] are apart: noise centroid ratio 1.4 -> 1.9 (male Eco), 1.05 -> 1.6 (male Full).
+- Whisper word judge (30 words, two pitches): male stop words 67 % -> 69 % (noise level), female
+  other words 69 % -> 80 %. "pie"/"bye", "bed"/"bet", "cat" are still wrong.
+- CPU: no change (Eco 4.4 %, Full 8.8 % of one core per moving voice). The denormal flush does
+  nothing measurable on arm64.
+- Upstream's own live note planner (`control/singer.rs`) scores 28 % on stop words against 69 %
+  for the wrapper's planner: not adopted.
+
+**Decisions, with the reason.**
+- *Lung pressure x 0.9* (`LUNG_SCALE` in lib.rs). Upstream removed a loss in the lungs' port and
+  moved its default from 8 to 7.2. A scale keeps the old EFFORT curve within about 1 dB. A fixed
+  offset of 0.8 made EFFORT 37 % nearly silent. The C++ side still sends 8 x EFFORT.
+- *`LEVEL_DB` moved by the measured engine change* (old table + new minus old smoothed raw level,
+  mean of Full and Eco). Male +1 dB at C2 to 0 at C4; female +1 to +4 dB. Corrected vowel mean is
+  again -15 dBFS +/- 1 dB.
+- *BREATHY pressure rise 45 % smaller for the female body* (`breath_comp`). With the full rise
+  BREATHY 1 was 3 to 5 dB louder than in 2.5.0.
+- *Beat mouths keep two old engine values* (`BeatVoice::new`): `lip_open_rate = max_area_rate`
+  and constriction noise gain 2.2e-6. Without them the kick lost 6 dB and had a noise 80 ms before
+  the hit (loss against the reference 8.3 -> 12.7). With them kick and hat measure as in 2.5.0.
+- *Snare lung pressure 13.44 -> 7.8* (`fit_Pf.json`). The old port loss was large for this
+  high-flow sound, so the new engine gave it too much air: low share 72 % -> 58 %. At 7.8 the
+  band shares and centroid are the old ones (Full 71/12/16/1 %, 790 Hz; Eco 35/24/35/6 %).
+- *`TRIM_DB` in `audition/beat-fit-01/table.py`* keeps each hit's energy within 0.5 dB of 2.5.0.
+- *Scope OPEN Q is measured above the cycle's smallest opening.* The new female folds never close
+  all the way, so the old count from zero read 1.00. Now male 0.48, female 0.59.
+- *View airflow glow uses 7.2* as the full-brightness lung pressure (was 8).
+- *Kept:* the save and restore of `effort` and `abduction` around `set_source` in `chim_set`.
+  Upstream now keeps them itself during a scored note, so the code is redundant there, but it is
+  tested and also covers the plain voice.
+- *Not changed:* in Eco, [sh] is 7 to 9 dB louder than [s] (in Full they are equal). It was
+  already 1.5 to 3 dB louder in 2.5.0. The user heard the Eco files and preferred the new engine.
+
+**Fork changes.** Same set as before, merged onto 9ce7771 (4 conflicts). One semantic change:
+the teeth noise source's band now follows the jet upstream, so `NoiseBands::teeth.0` scales that
+band (as a share of 5000 Hz) instead of setting a fixed lowpass. Upstream's own piriform fossa
+and Courant rule replaced the fork's. `engine/` has tag `rack-2.5.0` (old state) and a merge
+commit on `rack`; `engine-fork.patch` (820 lines) is the diff against 9ce7771 and was checked
+against a fresh clone.
+
+**Verification.** Engine suite 325 passed, 0 failed, no re-bless. Wrapper: 10 passed
+(`--test-threads=1`), new checksums in `tests/cross_platform.rs` (all six changed, as expected).
+`tests/ci.sh` on mac-arm64: beatbox, poly, view and patch tests pass. `examples/scan`, `nasal`,
+`nasalscan`, `nasalsweep`, `fry`: no dead voice, no unstable grid; the nasal levels and the fry
+pitches are those of 2.5.0 within 0.3 dB.
+
+**Open risks.**
+- Windows, Linux and Intel Mac have not built this engine yet. The engine checkout now holds
+  upstream's own plugin crate (`crates/chimera-plugin`); the CI step "Engine tests" resolves the
+  whole workspace and may need more downloads.
+- Every patch sounds a little different; female patches most.
+- Female sung words are about 1 dB louder than in 2.5.0 (peaks to 1.1, inside the soft clip).
+- The Scope's LUNG readout shows 7.2 cmH2O at EFFORT 100 % (was 8.0).
+
+**Next steps.** User listens in Rack (voice, lyrics, beat kit: `audition/upstream-update-02/`).
+Then commit (branch `engine-9ce7771`), push for CI, `make notarize`, release 2.6.0.
+
 ## Current snapshot (2026-11-13)
 
 The sections below are historical implementation notes. Their “not committed” and outstanding
@@ -397,8 +464,8 @@ the user's ear.
 ```
 Chimera/
   CHIMERA-RACK-HANDOFF.md   original brief
-  upstream/                 chimera-vocal-synth clone, pinned at 092b16ce (untouched reference, DO NOT edit)
-  engine/                   local git clone of upstream/, branch `rack` (base 092b16ce): the engine fork the
+  upstream/                 chimera-vocal-synth clone, pinned at 9ce7771 (untouched reference, DO NOT edit)
+  engine/                   local git clone of upstream/, branch `rack` (base 9ce7771; tag `rack-2.5.0` = the fork on 092b16ce): the engine fork the
                             plugin builds against; changes saved as rack-plugin/engine-fork.patch
   sdk/Rack-SDK/             Rack SDK 2.6.6 mac-arm64
   rack-plugin/              this plugin
@@ -407,7 +474,7 @@ Chimera/
     src/Phona.cpp          the module (C++ wrapper, panel, worker thread)
     res/Phona.svg          panel background (20HP); generated by tools/panel.py, do not edit by hand
     LICENSE-CMUDICT.txt     licence of the embedded CMU dictionary (shipped in the package)
-    engine-fork.patch       the fork's changes against 092b16ce; see "Engine fork"
+    engine-fork.patch       the fork's changes against 9ce7771; see "Engine fork"
     rust/                   Rust staticlib `chimera_rack` exposing a C ABI; depends on ../../engine
       chimera_rack.h        the C API
       src/lib.rs            implementation + tests
@@ -438,14 +505,14 @@ own clones), `sdk/`, build output, and rendered audio (`*.wav`, `*.f32`; regener
 `spike/audition-tool`). On a fresh checkout, restore the dependencies:
 
 ```sh
-git clone https://github.com/jamesondh/chimera-vocal-synth upstream && git -C upstream checkout 092b16ce
-git clone https://github.com/jamesondh/chimera-vocal-synth engine && git -C engine checkout 092b16ce
+git clone https://github.com/jamesondh/chimera-vocal-synth upstream && git -C upstream checkout 9ce7771
+git clone https://github.com/jamesondh/chimera-vocal-synth engine && git -C engine checkout 9ce7771
 git -C engine apply ../rack-plugin/engine-fork.patch
 # download Rack SDK 2.6.6 for your platform into sdk/Rack-SDK
 ```
 
 **Engine fork**: `engine/` (branch `rack`) holds the changes; `rack-plugin/engine-fork.patch` is the tracked
-copy against 092b16ce, so regenerate it after any engine edit (`git -C engine diff 092b16ce > ../rack-plugin/...`).
+copy against 9ce7771 (092b16ce up to 2.5.0), so regenerate it after any engine edit (`git -C engine diff 9ce7771 > ../rack-plugin/...`).
 Git state (lyrics mode on branch `lyrics` not committed: `lib.rs`, `chimera_rack.h`, `Phona.cpp`, `Cargo.*`,
 `examples/sing.rs`, `LICENSE-CMUDICT.txt`; panel redesign of 2026-11-10 not committed: `Phona.cpp`, `Phona.svg`, `tools/`, this file): everything up to and including the external input is committed (outer repo branch `singer-controls`,
 commit ec704b8; engine branch `rack`, commit 51608fe). The nasal fix (`velum_junction`), the grey-out of
