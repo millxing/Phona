@@ -4,8 +4,8 @@
 
 **Objective and status.** The engine fork moved from upstream 092b16c to 9ce7771 (292 commits).
 The user compared old and new renders (`audition/upstream-update-01/`) and preferred the new
-engine. All local tests pass. Not done: the user's listening check in Rack, CI on the other three
-platforms, notarization, release.
+engine, then tried the build in Rack and approved it. Committed on `main` (d0b50f0). All local
+tests pass. Not done: push, CI on the other three platforms, notarization, release.
 
 **What the new engine gives** (measured through the wrapper, M4 Max, 48 kHz):
 - Female voice: new source (shorter folds, longer open phase). H1-H2 is 3 to 4 dB higher and the
@@ -64,8 +64,8 @@ pitches are those of 2.5.0 within 0.3 dB.
 - Female sung words are about 1 dB louder than in 2.5.0 (peaks to 1.1, inside the soft clip).
 - The Scope's LUNG readout shows 7.2 cmH2O at EFFORT 100 % (was 8.0).
 
-**Next steps.** User listens in Rack (voice, lyrics, beat kit: `audition/upstream-update-02/`).
-Then commit (branch `engine-9ce7771`), push for CI, `make notarize`, release 2.6.0.
+**Next steps.** Push `main` for CI (the user has not asked for the push yet), `make notarize`,
+release 2.6.0. Beat kit A/B files: `audition/upstream-update-02/`.
 
 ## Current snapshot (2026-11-13)
 
