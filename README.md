@@ -29,6 +29,9 @@ The voice is the [Chimera vocal synthesis engine](https://github.com/jamesondh/c
 by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plugin name in Rack is
 **Spunoza**.
 
+**AI disclosure:** this plugin was vibe coded. AI agents wrote its code. See
+[How Phona was made](#how-phona-was-made).
+
 ## Watch and listen
 
 <table>
@@ -70,6 +73,7 @@ by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plu
 - [Patch ideas](#patch-ideas)
 - [Troubleshooting](#troubleshooting)
 - [Known limits](#known-limits)
+- [How Phona was made](#how-phona-was-made)
 - [Build from source](#build-from-source)
 - [Credits and license](#credits-and-license)
 
@@ -512,6 +516,21 @@ the Rack version, the sample rate and the Phona version.
 - Beatbox mode is experimental and mono.
 - Phona View and Phona Scope do not show beatbox mode.
 - You enter the text in the right-click menu. There is no text editor on the panel.
+
+## How Phona was made
+
+**This plugin was vibe coded.** AI coding agents wrote the code. A human engineer gave the
+instructions.
+
+- **The human engineer** does not know Rust and has not written C++ in many years.
+- **Models:** Claude Fable 5.2, Claude Opus 5.5, GPT-6.2 Astra and GPT-6.2 Sol.
+- **Verification:** agents did independent verifications of the code of other agents. This was done
+  again and again during development.
+- **Panel design:** a panel of agents gave feedback on the UI and UX elements of the module panels.
+  The design changed after each round of feedback.
+
+This disclosure is about the Phona plugin code in this repository. The Chimera engine is a separate
+project by Jameson Hodge.
 
 ## Build from source
 
