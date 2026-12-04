@@ -1,107 +1,517 @@
-# Phona
+<h1 align="center">Phona</h1>
 
-A physical-model singing voice for VCV Rack 2. Phona simulates the vocal folds and the vocal tract
-in real time. It sings vowels, sings words from text, and can filter an external sound through the
-tract (talk box).
+<p align="center">
+  <b>A singing voice for VCV Rack 2. It is a physical model of the human voice, not samples.</b><br>
+  Phona simulates the lungs, the vocal folds and the vocal tract in real time.<br>
+  It sings vowels, sings words that you type, and can make any sound "talk".
+</p>
+
+<p align="center">
+  <a href="https://github.com/millxing/Phona/releases/latest"><img src="https://img.shields.io/github/v/release/millxing/Phona?label=release&color=e8a33d" alt="Latest release"></a>
+  <a href="https://github.com/millxing/Phona/releases"><img src="https://img.shields.io/github/downloads/millxing/Phona/total?color=4a90d9" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/VCV%20Rack-2-333333" alt="VCV Rack 2">
+  <img src="https://img.shields.io/badge/Mac%20%7C%20Windows%20%7C%20Linux-555555" alt="Mac, Windows, Linux">
+  <a href="rack-plugin/LICENSE"><img src="https://img.shields.io/badge/license-MIT-3c8c5a" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <img src="rack-plugin/docs/images/phona-family.png" alt="Phona Scope, Phona Script, Phona and Phona View in a VCV Rack patch">
+</p>
+
+<p align="center">
+  <a href="https://github.com/millxing/Phona/releases/latest"><b>Download</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#phona-the-voice"><b>Manual</b></a> ·
+  <a href="#watch-and-listen"><b>Demos</b></a>
+</p>
 
 The voice is the [Chimera vocal synthesis engine](https://github.com/jamesondh/chimera-vocal-synth)
-by Jameson Hodge (MIT). Phona puts the engine in a Rack module.
+by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plugin name in Rack is
+**Spunoza**.
 
-Phona is not in the VCV Library yet. Download it from Releases (below). The Apple Silicon Mac
-build is signed and notarized by Apple. The Windows, Linux and Intel Mac builds are not signed.
-All four builds pass the same automatic tests.
+## Watch and listen
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="https://www.youtube.com/watch?v=2A5YPnYS_m0"><img src="https://img.youtube.com/vi/2A5YPnYS_m0/maxresdefault.jpg" alt="Live Stream: Phona Vocal Synthesizer Module, by Omri Cohen"></a><br>
+      <b>Live stream: Phona Vocal Synthesizer Module</b><br>
+      Omri Cohen explores Phona in a live stream.<br>
+      <a href="https://www.youtube.com/watch?v=2A5YPnYS_m0">▶ Watch on YouTube</a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="https://www.youtube.com/watch?v=kaAeIXDSNQI"><img src="https://img.youtube.com/vi/kaAeIXDSNQI/maxresdefault.jpg" alt="Phona Song #1, a demo of the VCV Rack module"></a><br>
+      <b>Phona Song #1</b><br>
+      A song that Phona sings in VCV Rack.<br>
+      <a href="https://www.youtube.com/watch?v=kaAeIXDSNQI">▶ Watch on YouTube</a>
+    </td>
+  </tr>
+</table>
+
+## Contents
+
+- [What Phona does](#what-phona-does)
+- [Download and install](#download-and-install)
+- [Quick start](#quick-start)
+- [The modules](#the-modules)
+- [Phona, the voice](#phona-the-voice)
+  - [How to read the panel](#how-to-read-the-panel)
+  - [Controls](#controls)
+  - [Inputs and output](#inputs-and-output)
+  - [Right-click menu](#right-click-menu)
+- [Sing words](#sing-words)
+- [Polyphony](#polyphony)
+- [Talk box](#talk-box)
+- [Beatbox](#beatbox)
+- [Quality and CPU](#quality-and-cpu)
+- [Phona View](#phona-view)
+- [Phona Scope](#phona-scope)
+- [Phona Script](#phona-script)
+- [Patch ideas](#patch-ideas)
+- [Troubleshooting](#troubleshooting)
+- [Known limits](#known-limits)
+- [Build from source](#build-from-source)
+- [Credits and license](#credits-and-license)
+
+## What Phona does
+
+- **A voice made from physics.** Air pressure from the lungs moves two vocal folds. The sound goes
+  through a tube with the shape of a throat, a mouth and a nose. You control the body, not a filter.
+- **Words.** Type English text. Each gate sings the next syllable, with its consonants.
+- **Four voices.** Up to 4 voices in one module, with a polyphonic output.
+- **Talk box.** Send any sound into the vocal tract in place of the vocal folds.
+- **Full CV control.** Almost every knob has a CV input with an attenuverter.
+- **You can see the voice.** Phona View shows an animated head. Phona Scope shows the spectrum, the
+  formants, the tract and the vocal folds.
+- **Phrases on demand.** Phona Script holds 8 lyric phrases. A trigger or a CV chooses the phrase.
+- **Live synthesis only.** Phona has no samples and no recorded audio.
+
+```mermaid
+flowchart LR
+    gate(["GATE and EFFORT"]) --> lungs["Lungs<br/>air pressure"]
+    voct(["V/OCT and PITCH"]) --> folds
+    lungs --> folds["Vocal folds<br/>TENSION, BRIGHT, BREATHY, ROUGH, FRY"]
+    ext(["EXT IN"]) --> source{"SOURCE"}
+    folds --> source
+    source --> tract["Vocal tract<br/>VOWEL, NASAL, LARYNX, BODY"]
+    lyrics(["Lyrics"]) --> tract
+    tract --> out(["OUT"])
+```
 
 ## Download and install
 
-1. Download the newest `.vcvplugin` file for your system from [Releases](https://github.com/millxing/Phona/releases).
-2. Close Rack. Remove older Phona files from the plugins folder (the `Phona` folder and `Phona-*.vcvplugin` files from 2.4.1 and older; newer versions use the name `Spunoza`), then put the new file there:
-   - Mac (Apple Silicon): `~/Library/Application Support/Rack2/plugins-mac-arm64/`
-   - Mac (Intel): `~/Library/Application Support/Rack2/plugins-mac-x64/`
-   - Windows: `%LOCALAPPDATA%\Rack2\plugins-win-x64\`
-   - Linux: `~/.local/share/Rack2/plugins-lin-x64/`
-3. Start Rack.
+Phona is not in the VCV Library yet. Download it from Releases.
 
-Requirements: VCV Rack 2 and one of these systems:
-- macOS 11 or later on Apple Silicon, or macOS 10.12 or later on Intel.
-- Windows 10 or 11, 64-bit.
-- Linux x64 with glibc 2.23 or newer (for example Ubuntu 16.04+).
+1. Download the newest `.vcvplugin` file for your system from
+   [Releases](https://github.com/millxing/Phona/releases/latest).
+
+   | Your system | File name ends with |
+   |---|---|
+   | Mac with Apple Silicon (macOS 11 or later) | `mac-arm64.vcvplugin` |
+   | Mac with Intel (macOS 10.12 or later) | `mac-x64.vcvplugin` |
+   | Windows 10 or 11, 64-bit | `win-x64.vcvplugin` |
+   | Linux x64 with glibc 2.23 or newer (for example Ubuntu 16.04+) | `lin-x64.vcvplugin` |
+
+2. Close Rack.
+3. Put the file in the Rack plugins folder:
+
+   | Your system | Plugins folder |
+   |---|---|
+   | Mac (Apple Silicon) | `~/Library/Application Support/Rack2/plugins-mac-arm64/` |
+   | Mac (Intel) | `~/Library/Application Support/Rack2/plugins-mac-x64/` |
+   | Windows | `%LOCALAPPDATA%\Rack2\plugins-win-x64\` |
+   | Linux | `~/.local/share/Rack2/plugins-lin-x64/` |
+
+4. Start Rack. Rack unpacks the file.
+
+The Apple Silicon build is signed and notarized by Apple. The Windows, Linux and Intel Mac builds are
+not signed. All four builds pass the same automatic tests.
+
+> [!IMPORTANT]
+> **If you have version 2.4.1 or older:** the plugin name changed from `Phona` to `Spunoza` in 2.5.0.
+> Before you install, remove the old `Phona` folder and the old `Phona-*.vcvplugin` files from the
+> plugins folder. If you keep them, Rack shows each module two times. Patches saved with 2.4.1 or
+> older show the modules as missing. Add the modules again in those patches.
 
 Windows and Linux testers: see [the tester guide](rack-plugin/docs/testing-windows-linux.md).
 
-## Modules
+## Quick start
+
+1. **Add Phona.** Right-click an empty area of the rack and type `Phona`.
+2. **Connect OUT** to an Audio module. Phona sings "ah" immediately. With no cable in GATE, the voice
+   sings all the time.
+3. **Turn VOWEL and PITCH.** The vowel moves smoothly through I, E, A, O, U.
+4. **Play notes.** Connect the V/OCT and GATE outputs of a MIDI-CV module (or a sequencer) to V/OCT
+   and GATE on Phona. Now each note starts and stops the breath.
+5. **Sing words.** Right-click Phona and type `twinkle twinkle little star` in the text field. Each
+   note sings the next syllable.
+6. **See the voice.** Put a Phona View directly next to Phona, with no gap.
+
+> [!TIP]
+> The PITCH knob starts at C3, one octave below Rack's standard. To sing exactly the notes that you
+> play, set PITCH to C4.
+
+## The modules
 
 | Module | Width | What it does |
 |---|---|---|
-| **Phona** | 20 HP | The voice. |
-| **Phona View** | 14 HP | Animated mouth and throat. |
-| **Phona Scope** | 20 HP | Instrument display: spectrum, formants, tract, vocal folds, vowel chart. |
-| **Phona Script** | 14 HP | 8 lyric phrases. A trigger or CV chooses the phrase. |
+| [**Phona**](#phona-the-voice) | 20 HP | The voice. |
+| [**Phona View**](#phona-view) | 14 HP | Animated mouth and throat. |
+| [**Phona Scope**](#phona-scope) | 20 HP | Instrument display: spectrum, formants, tract, vocal folds, vowel chart. |
+| [**Phona Script**](#phona-script) | 14 HP | 8 lyric phrases. A trigger or a CV chooses the phrase. |
 
-<img src="rack-plugin/docs/images/phona.png" width="300" alt="Phona panel">
+View, Scope and Script are expanders. They have no audio cables to Phona. Put them next to Phona and
+they connect automatically.
 
-### Phona
+**Rules for expanders**
 
-- **Pitch:** PITCH, FINE, GLIDE, vibrato depth and rate. V/OCT input.
-- **Vocal tract:** VOWEL, NASAL, LARYNX height, BODY (male or female).
-- **Vocal folds:** TENSION, BRIGHT, BREATHY, ROUGH, FRY.
-- **Breath:** EFFORT and GATE. With no cable in GATE, the voice sings all the time.
-- **EXT IN and SOURCE:** send an external sound into the tract. SOURCE sets the mix between the folds and the external sound.
-- Most knobs have a CV input with an attenuator.
+- The modules must touch. A gap or a module of a different plugin breaks the chain.
+- You can put them on the left side, on the right side, or on both sides.
+- You can put them in a chain in any order. A chain can have up to 8 expanders on each side of Phona.
+- You can use more than one View or Scope, for example one View for each voice.
+- The green link light at the top right of an expander comes on when it finds a Phona.
 
-**Lyrics.** Right-click the module and type text in the Lyrics field. Each gate sings the next
-syllable: the consonants at the start, then the vowel while the gate is high, then the end of the
-syllable when the gate closes. RESET goes back to the first syllable. A hyphen splits a word into
-syllables. English only (CMU Pronouncing Dictionary).
+## Phona, the voice
 
-**Polyphony.** Right-click > Polyphony (max voices): 1 to 4. Polyphonic V/OCT or GATE cables set how
-many voices sound. OUT is polyphonic, with one channel for each voice. In lyrics mode, notes that
-start together sing the same syllable.
+<img src="rack-plugin/docs/images/phona-panel.png" width="420" alt="The Phona panel while it sings the syllable 'see'">
 
-**Quality.** Right-click > Quality: **Eco** (the default) or **Full (more CPU)**. At 44.1 and 48 kHz Full uses about two to three times the CPU of Eco, with a slightly darker sound. At 88.2 kHz and above both are the same. Patches made before 2.4.1 open in Eco.
+The panel has four sections. They follow the path of the sound through the body: **PITCH**,
+**VOCAL TRACT**, **VOCAL FOLDS**, and **BREATH / EXTERNAL / OUT**.
 
-**Beatbox (experimental).** Right-click > Lyrics/Beatbox. The text field then takes the symbols
-`B` (kick), `Pf` (snare), `t` (closed hat) and `.` (rest). Each gate plays the next symbol. Beatbox mode is mono
-and not finished.
+Each control is one column: the name, the knob, the value, then the CV input (left) and its amount
+knob (right).
 
-### Phona View and Phona Scope
+### How to read the panel
 
-<img src="rack-plugin/docs/images/phona-view.png" width="280" alt="Phona View"> <img src="rack-plugin/docs/images/phona-scope.png" width="380" alt="Phona Scope">
+| You see | It means |
+|---|---|
+| A plate under a knob | The value of the knob, in real units (a note, ms, Hz, cents, cm, %). |
+| An **amber arc** around a knob | The knob setting. |
+| A **blue arc** and a blue dot | A cable is in the CV input. The arc goes from the knob setting to the value in use now (knob + CV). The plate text also becomes blue and shows the value in use. |
+| The dark plate under VOWEL | The vowel letter. In lyrics mode it shows the syllable that sings now. |
+| A **greyed control** | The control has no effect now, or less effect. See the table below. |
+| The light at the top right | **Green:** the voice sounds. **Red:** a voice stopped because of an error. Phona then makes new voices automatically after about one second. |
 
-Put them next to Phona. They have no cables. You can put them on either side, and View, Scope and
-Script can be in a chain in any order. You can use more than one View or Scope, for
-example one View for each voice. A chain can have up to 8 expanders on each side of Phona. The link
-light comes on when the module finds a Phona.
+In the picture above, Phona sings the word "see" in lyrics mode. VOWEL is greyed because the text
+controls the vowel. SOURCE is greyed because EXT IN has no cable. LARYNX, TENSION, BRIGHT and EFFORT
+have blue marks because CV moves them.
 
-- **Phona View** shows a side view of the head: the tract shape, the air pressure in the tract,
-  airflow, noise at the place where it starts, the nasal passage when it is open, and the vocal folds
-  seen from above. The top line shows the voice, the syllable and the phoneme.
-- **Phona Scope** shows:
-  - pitch, note, lung pressure, level, voicing, open quotient, nasal port and the narrowest point of the tract
-  - the output spectrum with the tract's frequency response and formants F1 to F4
-  - the tract as a tube from the glottis to the lips
-  - the glottal area and airflow
-  - an F1/F2 vowel chart with average human vowels (Hillenbrand 1995) for the current body
+**When controls are greyed**
 
-  The formants come from a simple tube model of the tract shape. They are not measured from the engine's own filter.
-- The selector at the bottom chooses the voice: **F** follows the newest note, **1 to 4** show that voice.
-- Beatbox mode is not shown yet.
+| Condition | Greyed controls |
+|---|---|
+| Text in the lyrics field | VOWEL (and its CV). |
+| No cable in EXT IN | SOURCE. |
+| A cable in EXT IN, SOURCE above 0 % | The controls that act only on the vocal folds: the PITCH section, TENSION, BRIGHT, ROUGH, FRY and EFFORT. They become more grey as SOURCE goes up. They continue to act on the part of the sound that comes from the folds. |
+| Beatbox mode | All controls but BODY, GATE, RESET and OUT. |
 
-### Phona Script
+### Controls
 
-Put it next to Phona (or in the chain of Phona expanders). It holds 8 phrases. While it is attached,
-its phrases replace the text in Phona's Lyrics field.
+**PITCH**
 
-- **Enter the phrases:** right-click > Phrase 1 to 8. Empty phrases are skipped. Up to 255 characters each.
-- Phona sings the current phrase, one syllable for each gate, and **repeats it** until you choose another phrase.
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| **PITCH** | C1 to C7, in semitones | C3 | The note that the voice sings at 0 V. |
+| **FINE** | −100 to +100 cents | 0 | Fine tuning. No CV input. |
+| **GLIDE** | 2 ms to 1 s | 60 ms | The time to slide from one note to the next. |
+| **VIB DEPTH** | 0 to 200 cents | 0 | The depth of the vibrato. |
+| **VIB RATE** | 0.5 to 12 Hz | 5.5 Hz | The speed of the vibrato. |
+
+**VOCAL TRACT**
+
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| **VOWEL** | I, E, A, O, U | A | The shape of the mouth. The knob moves smoothly from one vowel to the next. It has no effect in lyrics mode. |
+| **NASAL** | 0 to 100 % | 6 % | Opens the passage to the nose (the velum). High values give a nasal, humming sound. |
+| **LARYNX** | −1.6 to +1.6 cm | 0 | Moves the larynx down (longer throat, darker sound) or up (shorter throat, brighter sound). |
+| **BODY** | M or F | M | A male or a female body. It changes the body, not the pitch. After a change, Phona makes the voices again. This takes a moment. |
+
+**VOCAL FOLDS**
+
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| **TENSION** | −0.50 to 1.50 | 0.50 | From lax folds to pressed folds. |
+| **BRIGHT** | −0.50 to 1.50 | 0.25 | How sharply the folds close. More gives a brighter sound. |
+| **BREATHY** | 0 to 1.50 | 0.15 | Adds air to the voice. |
+| **ROUGH** | 0 to 2.00 | 0.10 | Irregular vibration: jitter, shimmer and period doubling. |
+| **FRY** | 0 to 100 % | 0 % | Vocal fry, the low creak at the bottom of a voice. |
+
+**BREATH / EXTERNAL / OUT**
+
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| **EFFORT** | 25 to 200 % | 100 % | Lung pressure. More effort is louder. |
+| **SOURCE** | 0 to 100 % | 100 % | The mix between the vocal folds (0 %) and the sound at EXT IN (100 %). It has an effect only with a cable in EXT IN. |
+
+### Inputs and output
+
+| Jack | Signal | What it does |
+|---|---|---|
+| **V/OCT** | 1 V/octave, polyphonic | Pitch. It adds to the PITCH knob. One channel for each voice. |
+| **GATE** | 0.1 to 10 V, polyphonic | Starts and stops the breath. 10 V is full breath. A lower voltage is less breath, so an envelope here shapes the loudness. **With no cable, the voice sings all the time.** |
+| **RESET** | Trigger | Lyrics start again at the first syllable. |
+| **EXT IN** | Audio, approximately ±5 V, polyphonic | An external sound that goes through the vocal tract. See [Talk box](#talk-box). |
+| **CV inputs** | 10 V = the full range of the knob, polyphonic | Each CV input adds to its knob. The small knob next to the jack sets the amount from −100 % to +100 %. The default is +100 %. |
+| **OUT** | Audio, approximately ±5 V, polyphonic | The voice. One channel for each voice. Loud peaks are soft-clipped and stay in ±10 V. |
+
+A mono cable in a CV input or in EXT IN goes to all voices. A polyphonic cable gives each voice its own
+value. The panel shows the values of voice 1.
+
+### Right-click menu
+
+| Item | What it does |
+|---|---|
+| **Polyphony (max voices)** | 1 to 4. See [Polyphony](#polyphony). |
+| **Quality** | **Eco** (the default) or **Full (more CPU)**. See [Quality and CPU](#quality-and-cpu). |
+| **Lyrics mode / Beatbox mode** | What the text field does. See [Sing words](#sing-words) and [Beatbox](#beatbox). |
+| **Text field** | The words, or the beat pattern. |
+| **Clear text** | Removes the text. Phona then sings plain vowels again. |
+
+Rack saves these settings and the text in the patch. Initialize (Ctrl+I or Cmd+I) clears the text and
+sets one voice, Eco quality and lyrics mode.
+
+## Sing words
+
+1. Right-click Phona.
+2. Type words in the text field, for example `how I won-der what you are`.
+3. Send gates to GATE and notes to V/OCT.
+
+**Each gate sings the next syllable.**
+
+| Moment | What Phona sings |
+|---|---|
+| The gate opens | The consonants at the start of the syllable, then the vowel. |
+| The gate stays high | The vowel. Change the pitch now and the same vowel moves to the new note. |
+| The gate closes | The end of the syllable: the second part of a diphthong and the last consonants. |
+| After the last syllable | The text starts again at the first syllable. |
+
+A very short trigger also sings a full, short syllable. RESET goes back to the first syllable.
+
+**How to write the text**
+
+| Rule | Example |
+|---|---|
+| The dictionary splits a word into syllables. | `twinkle` is 2 syllables. |
+| A hyphen splits a word where you want. Each part is then read as its own word. | `won-der`, `hel-lo`, `ti-ger` |
+| Phona reads a word that is not in the dictionary by spelling rules. If it sounds wrong, write it as it sounds. | |
+| Capital letters make no difference. | `Star` = `star` |
+| The punctuation `. , ; : ! ?` ends a phrase. It is not sung. | `star, how I` |
+| Numbers and other symbols are ignored. Write numbers as words. | `two`, not `2` |
+
+These singing syllables are built in: `doh` `re` `ray` `mi` `mee` `fa` `fah` `sol` `soh` `la` `lah`
+`ti` `tee` `da` `dah` `ba` `bah` `na` `nah` `ah` `oh` `oo` `ooh` `ee` `doo` `dum` `sha`.
+
+**Good to know**
+
+- The vowel starts after the first consonants. A syllable such as "str" has long consonants, so its
+  vowel comes later than the gate. For tight rhythm, use syllables that start with a vowel or with
+  one short consonant, or send those gates a little early.
+- VOWEL has no effect in lyrics mode. All other controls work, so you can make the singer breathy,
+  nasal or rough while it sings words.
+- With an empty text field, Phona is the plain vowel voice again.
+- The language is English (the CMU Pronouncing Dictionary).
+
+For more than one line of text, and to change lines with a trigger or a CV, use
+[Phona Script](#phona-script).
+
+## Polyphony
+
+<img src="rack-plugin/docs/images/phona-poly.png" alt="Phona with four voices, a Phona Scope and one Phona View for each voice">
+
+1. Right-click Phona > **Polyphony (max voices)** and choose 1 to 4.
+2. Connect a polyphonic cable to V/OCT or to GATE.
+
+- The number of channels in the V/OCT or GATE cable sets how many voices sound, up to the maximum.
+- OUT is polyphonic, with one channel for each voice. Many modules read only channel 1 of a
+  polyphonic cable. To hear all voices, send OUT to a polyphonic mixer or to a module that adds
+  the channels (for example **Sum** from VCV Fundamental).
+- All CV inputs and EXT IN are polyphonic, so each voice can have its own vowel, effort or tone.
+- In lyrics mode the voices share one text. Notes that start together (in 20 ms or less) sing the
+  same syllable, so a chord sings one syllable.
+- Each voice uses CPU while it sounds. A voice that is silent for one second stops its
+  calculation until the next gate.
+- Use one Phona View for each voice to see a choir, as in the picture.
+
+## Talk box
+
+Send an external sound through the vocal tract in place of the vocal folds.
+
+1. Connect an oscillator to **EXT IN**. A sound with many harmonics, such as a saw wave, gives the
+   clearest vowels.
+2. Set **SOURCE**. 100 % is only the external sound. 0 % is only the vocal folds. Values between
+   them mix the two.
+3. Move **VOWEL**, **NASAL** and **LARYNX**, by hand or with CV.
+
+- The pitch comes from the external sound, not from V/OCT.
+- GATE continues to open and close the sound.
+- The vocal tract controls and BREATHY act on the external sound. The controls for the vocal folds
+  are greyed.
+- A polyphonic cable in EXT IN gives each voice its own source.
+
+> [!NOTE]
+> SOURCE starts at 100 %. If you connect a cable to EXT IN and Phona becomes silent, the cable has no
+> signal. Send a sound, or turn SOURCE down to hear the vocal folds.
+
+## Beatbox
+
+Beatbox mode is experimental and not finished. It makes drum sounds with the mouth model.
+
+1. Right-click Phona > **Beatbox mode**.
+2. Type a pattern in the text field, for example `B t Pf t B . Pf t`.
+3. Send a clock to GATE. Each gate plays the next symbol.
+
+| Symbol | Sound |
+|---|---|
+| `B` | Kick |
+| `Pf` | Snare |
+| `t` | Closed hat |
+| `.` | Rest |
+
+- Put a space between symbols. Capital and small letters are different: `B` is a kick, `b` is not.
+- A symbol that Phona does not know is a silent step. The panel shows `?`.
+- GATE must have a cable. The height of the gate does not change the loudness.
+- RESET starts the pattern again at the next gate.
+- Beatbox mode is mono. Only BODY, GATE, RESET and OUT have an effect.
+- Phona View and Phona Scope do not show beatbox mode yet.
+
+## Quality and CPU
+
+Right-click Phona > **Quality**.
+
+| Setting | CPU | Sound |
+|---|---|---|
+| **Eco** (default) | Lower. | The standard sound. |
+| **Full (more CPU)** | Approximately 2 to 3 times Eco at 44.1 and 48 kHz. | Slightly darker. |
+
+- At a sample rate of 88.2 kHz and above, Eco and Full are the same.
+- Measured on an Apple M4 Max at 48 kHz, outside Rack: one voice uses approximately 4 % of one CPU
+  core in Eco and 9 % in Full. The CPU meter in Rack can show different numbers.
+- Beatbox mode follows the same setting. In Eco it uses approximately half the CPU.
+- Patches made before version 2.4.1 open in Eco.
+
+To use less CPU: use Eco, set **Polyphony (max voices)** no higher than you need, and close the
+gate when a voice has nothing to sing.
+
+## Phona View
+
+<img src="rack-plugin/docs/images/phona-view.png" width="300" alt="Phona View">
+
+Phona View shows a side view of the head while the voice sings. Put it next to Phona.
+
+| You see | It is |
+|---|---|
+| Blue outlines | The head and the body. |
+| Green | The tongue. |
+| Red | The jaw. |
+| Pink | The lips. |
+| White | The soft palate, which opens and closes the passage to the nose. |
+| Amber light in the throat and mouth | Sound pressure. |
+| Moving streaks | Airflow. |
+| White sparks | Noise from turbulent air, as in "s", "f" and "sh". |
+| A glow in the nose | Air that goes through the nose. |
+| The circle marked FOLDS | The vocal folds, seen from above: how far apart they are and how much they vibrate. |
+
+The top line shows the voice number (V1 to V4) and the syllable that sings now.
+
+**VOICE selector** (bottom): **F** follows the newest note. **1 to 4** show that voice. An amber frame
+marks the voice on display. Voices that do not exist are dim.
+
+## Phona Scope
+
+<img src="rack-plugin/docs/images/phona-scope.png" width="420" alt="Phona Scope">
+
+Phona Scope is an instrument display for one voice. Put it next to Phona.
+
+| Area | What it shows |
+|---|---|
+| **Readouts** (top) | PITCH and NOTE, LUNG pressure, LEVEL, VOICING, OPEN Q (the part of each cycle in which the folds are open), NASAL PORT and NARROWEST (the area of the narrowest place in the tract). |
+| **SPECTRUM** | The spectrum of the output (amber). The frequency response of the vocal tract (blue) with the formants F1 to F4. |
+| **TRACT** | The tract as a tube from the glottis to the lips, with its length. Sound pressure lights it. The nose is a side branch. |
+| **FOLDS** | The opening between the folds (white) and the airflow (amber) during the last two cycles. |
+| **VOWELS** | F1 against F2, with a trail that fades. The letters are average vowels of American English speakers (Hillenbrand et al. 1995) for the current body. |
+
+The VOICE selector works as in Phona View.
+
+> [!NOTE]
+> The formants come from a simple tube model of the tract shape. They are not measured from the
+> engine's own filter.
+
+## Phona Script
+
+<img src="rack-plugin/docs/images/phona-script.png" width="280" alt="Phona Script with four phrases">
+
+Phona Script holds 8 lyric phrases. Put it next to Phona, or in the chain of Phona expanders. While it
+is attached, its phrases replace the text in Phona's own text field.
+
+**Enter the phrases:** right-click Phona Script > **Phrase 1** to **Phrase 8**. Each phrase can have up
+to 255 characters. Empty phrases are skipped.
+
+**How it sings**
+
+- Phona sings the current phrase, one syllable for each gate, and **repeats it** until you choose
+  another phrase.
 - A new phrase starts at the **next gate**. The syllable that sings now finishes first.
-- **NEXT** (trigger): the next phrase. After the last phrase, phrase 1.
-- **RESET** (trigger): phrase 1, from its first syllable.
-- **SELECT** (CV): 0 to 10 V chooses phrase 1 to 8 (1.25 V for each phrase). A voltage for an empty phrase has no effect.
-- **Click** a phrase on the panel to choose it.
-- Phona's own RESET starts the current phrase again from its first syllable.
-- In Beatbox mode, each phrase is a beat pattern (`B t Pf .`).
+- The phrase that sings is lit. The phrase that comes at the next gate has an amber frame.
 
-The phrase that sings is lit. The phrase that comes at the next gate has an amber frame.
+**How to choose a phrase**
+
+| Control | What it does |
+|---|---|
+| **NEXT** (trigger) | The next phrase that has text. After the last phrase, the first one. |
+| **RESET** (trigger) | Phrase 1, from its first syllable. |
+| **SELECT** (CV) | 0 to 10 V chooses phrase 1 to 8, with 1.25 V for each phrase. A voltage for an empty phrase has no effect. |
+| **Click** a phrase on the panel | Chooses that phrase. |
+
+- Phona's own RESET starts the current phrase again from its first syllable.
+- In beatbox mode, each phrase is a beat pattern (`B t Pf .`).
+
+## Patch ideas
+
+- **A singer for your sequencer.** Sequencer CV to V/OCT, sequencer gate to GATE, words in the text
+  field. Send the sequencer's reset to RESET so the words and the melody start together.
+- **Verse and chorus.** Put the lines in Phona Script. Send a slow clock (for example one pulse for
+  each bar) to NEXT.
+- **A choir.** Set 4 voices. Play chords from a MIDI-CV module with 4 channels. Add one Phona View for
+  each voice. Add reverb.
+- **Breath that you can hear.** Send an envelope to GATE in place of a gate. A slow attack gives a
+  soft start. Add some BREATHY.
+- **A voice that changes.** Send slow random CV to ROUGH, TENSION and LARYNX with small amounts. Add
+  a little vibrato. The singer becomes less mechanical.
+- **Vowel sequencer.** With an empty text field, send stepped CV to VOWEL and NASAL. The voice
+  moves from vowel to vowel in time with your clock.
+- **Robot speech.** Send a saw wave or a chord to EXT IN and try words in the text field.
+- **Creature sounds.** Push FRY and ROUGH up, move LARYNX with an LFO, and play low notes.
+
+## Troubleshooting
+
+| Problem | Cause and solution |
+|---|---|
+| No sound. | Look at the light on Phona. If it is green, look at the cable from OUT. If GATE has a cable, the voice sings only while the gate is high. In beatbox mode, GATE must have a cable. |
+| No sound after I connect EXT IN. | SOURCE is at 100 % and the cable has no signal. Send a sound to EXT IN or turn SOURCE down. |
+| The VOWEL knob does nothing. | The text field has text, so the words control the vowel. Use **Clear text**. |
+| The voice does not stop. | GATE has no cable. Connect a gate. |
+| I hear only one voice of a chord. | The module after OUT reads only channel 1. Use a polyphonic mixer or **Sum**. Make sure that **Polyphony (max voices)** is more than 1. |
+| The notes are one octave too low. | PITCH starts at C3. Set it to C4. |
+| A syllable comes late. | The vowel starts after the first consonants. See [Sing words](#sing-words). |
+| A word sounds wrong. | Write it as it sounds, or split it with hyphens. |
+| A View, Scope or Script shows "PLACE NEXT TO PHONA", or its link light is off. | The module must touch Phona or a Phona expander. Remove gaps and modules of other plugins from the chain. |
+| The light is red. | A voice stopped because of an error. Wait one second. If the light stays red, please [report it](https://github.com/millxing/Phona/issues) with your settings. |
+| Rack shows each module two times. | Old `Phona` files from 2.4.1 or older are in the plugins folder. Remove them. |
+| An old patch shows missing modules. | The plugin name changed in 2.5.0. Add the modules again. |
+| The CPU use is too high. | Use Eco quality and fewer voices. See [Quality and CPU](#quality-and-cpu). |
+
+To report a problem, open an [issue](https://github.com/millxing/Phona/issues). Include your system,
+the Rack version, the sample rate and the Phona version.
+
+## Known limits
+
+- English only.
+- In lyrics mode, the vowel comes after the first consonants. Phona cannot know the next gate before
+  it arrives, so it cannot start consonants early.
+- Some consonants are hard to tell apart, for example "pie" and "bye".
+- Beatbox mode is experimental and mono.
+- Phona View and Phona Scope do not show beatbox mode.
+- You enter the text in the right-click menu. There is no text editor on the panel.
 
 ## Build from source
 
@@ -121,7 +531,15 @@ Tests: `cd rack-plugin/rust && cargo test --release -- --test-threads=1`, and th
 
 More detail on the design and the measurements: [rack-plugin/HANDOFF.md](rack-plugin/HANDOFF.md).
 
-## License
+## Credits and license
 
-MIT. See [rack-plugin/LICENSE](rack-plugin/LICENSE). It includes the MIT notice of the Chimera engine.
-The CMU Pronouncing Dictionary has its own license: [rack-plugin/LICENSE-CMUDICT.txt](rack-plugin/LICENSE-CMUDICT.txt).
+- The voice is the [Chimera vocal synthesis engine](https://github.com/jamesondh/chimera-vocal-synth)
+  by Jameson Hodge (MIT). You can try the engine in a browser at
+  [chimera-vocal-synth.vercel.app](https://chimera-vocal-synth.vercel.app/).
+- Pronunciations come from the CMU Pronouncing Dictionary. It has its own license:
+  [rack-plugin/LICENSE-CMUDICT.txt](rack-plugin/LICENSE-CMUDICT.txt).
+- The reference vowels in Phona Scope are from Hillenbrand et al. (1995).
+- Phona is by [Spunoza](https://github.com/millxing) ([entangledparticles.xyz](https://entangledparticles.xyz/)).
+
+Phona is MIT licensed. See [rack-plugin/LICENSE](rack-plugin/LICENSE). It includes the MIT notice of
+the Chimera engine.
