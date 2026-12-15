@@ -4,6 +4,7 @@
 #include "PhonaLab.hpp"
 #include "PhonaTap.hpp"
 #include "PhonaScript.hpp"
+#include "McpMenu.hpp"
 #include <atomic>
 #include <thread>
 #include <mutex>
@@ -17,7 +18,7 @@
 // Real-time rules: the audio thread only calls chim_set / chim_render. Building voices (sample
 // rate, body or voice-count change) allocates, so a worker thread builds them and hands them over
 // through an atomic pointer; the old voices go back to the worker to be freed.
-struct Phona : Module {
+struct Phona : McpMenuModule {
 	static constexpr int MAX_VOICES = 4;
 	enum ParamId {
 		// pitch group
@@ -34,6 +35,13 @@ struct Phona : Module {
 		GLIDE_ATT_PARAM, VIBDEPTH_ATT_PARAM, VIBRATE_ATT_PARAM, LARYNX_ATT_PARAM,
 		ROUGH_ATT_PARAM, FRY_ATT_PARAM, EFFORT_ATT_PARAM, SOURCE_ATT_PARAM,
 		PARAMS_LEN
+	};
+	// The settings of the right-click menu are parameters too, with no knob (see McpMenu.hpp).
+	// They come after the panel parameters, in the order of the menu*() calls in the constructor.
+	// Keep this order: programs that control Rack use these numbers.
+	enum MenuParamId {
+		MENU_VOICES_PARAM = PARAMS_LEN, MENU_QUALITY_PARAM, MENU_MODE_PARAM, MENU_TEXT_PARAM, MENU_CLEAR_PARAM,
+		ALL_PARAMS_LEN
 	};
 	enum InputId {
 		VOCT_INPUT, GLIDE_INPUT, VIBDEPTH_INPUT, VIBRATE_INPUT,
@@ -156,7 +164,12 @@ struct Phona : Module {
 	int ctrl = 0;
 
 	Phona() {
-		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		menuSetting("Polyphony (max voices)", 1, MAX_VOICES, [this]() { return polyMax.load(); }, [this](int v) { setPolyMax(v); });
+		menuSetting("Quality", 0, 1, [this]() { return eco.load() ? 0 : 1; }, [this](int v) { eco = v == 0; }, {"Eco", "Full (more CPU)"});
+		menuSetting("Text mode", 0, 1, [this]() { return beatMode.load() ? 1 : 0; }, [this](int v) { setBeatMode(v == 1); }, {"Lyrics", "Beatbox"});
+		menuText("Text (lyrics, or a beatbox pattern)", [this]() { return getLyrics(); }, [this](const std::string& s) { setLyrics(s); });
+		menuCommand("Clear text", [this](ModuleWidget*) { setLyrics(""); });
+		configWithMenus(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		chim_tune_default(tuneCur);
 		for (int i = 0; i < CHIM_TUNE_N; i++) tuneShared[i] = tuneCur[i];
 		configParam(PITCH_PARAM, -36.f, 36.f, -12.f, "Pitch", " Hz", dsp::FREQ_SEMITONE, dsp::FREQ_C4);
@@ -1013,7 +1026,7 @@ struct DimOverlay : TransparentWidget {
 	}
 };
 
-struct PhonaWidget : ModuleWidget {
+struct PhonaWidget : McpMenuWidget {
 	// Panel geometry (mm), the same numbers as in tools/panel.py. A dark title bar, then four
 	// bands of equal height. Each band holds one card: a header strip with the section name,
 	// then the cells.

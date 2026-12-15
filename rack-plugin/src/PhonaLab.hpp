@@ -2,12 +2,13 @@
 #include "plugin.hpp"
 #include "chimera_rack.h"
 #include "PhonaTap.hpp"
+#include "McpMenu.hpp"
 
 // Phona Lab: a tuning tool, not an instrument. Put it next to a Phona and its knobs set how that
 // Phona makes the consonants of its lyrics (the tunable values, T_* in rust/src/lib.rs). The
 // values found by ear become Phona's defaults. It has no audio and no cables: Phona reads the
 // knobs of the module beside it.
-struct PhonaLab : Module {
+struct PhonaLab : McpMenuModule {
 	// Param ids = indices of the tunable values.
 	enum ParamId {
 		STOP_BREATH_PARAM, STOP_HISS_PARAM, STOP_CUT_PARAM, RELEASE_PARAM,
@@ -66,7 +67,11 @@ struct PhonaLab : Module {
 	}
 
 	PhonaLab() {
-		config(PARAMS_LEN, 0, 0, LIGHTS_LEN);
+		// The two commands of the right-click menu are parameters with no knob (see McpMenu.hpp).
+		// They come after the knobs: PARAMS_LEN = Copy values, PARAMS_LEN + 1 = Paste values.
+		menuCommand("Copy values to the clipboard", [this](ModuleWidget*) { copyValues(); });
+		menuCommand("Paste values from the clipboard", [this](ModuleWidget*) { pasteValues(); });
+		configWithMenus(PARAMS_LEN, 0, 0, LIGHTS_LEN);
 		for (int i = 0; i < PARAMS_LEN; i++) {
 			const Spec& s = spec(i);
 			if (s.unit == U_SWITCH) configSwitch(i, 0.f, 1.f, s.def, s.tip, {"Off", "On"});
@@ -88,6 +93,14 @@ struct PhonaLab : Module {
 		for (int i = 0; i < PARAMS_LEN; i++)
 			out += string::f(" %s=%.3g", spec(i).key, params[i].getValue());
 		return out;
+	}
+	// UI thread: the values to the clipboard, and from it.
+	void copyValues() {
+		glfwSetClipboardString(APP->window->win, valuesText().c_str());
+	}
+	void pasteValues() {
+		const char* t = glfwGetClipboardString(APP->window->win);
+		if (t) fromText(t);
 	}
 	// Sets the values named in such a line; the others stay. Returns how many it set.
 	int fromText(const std::string& text) {

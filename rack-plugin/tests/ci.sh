@@ -21,7 +21,7 @@ case "$RUST_TARGET" in x86_64*) export RUSTFLAGS="-C target-cpu=nehalem" ;; esac
 (cd rust && cargo test --release --lib --tests --target "$RUST_TARGET" -- \
 	--skip alloc_test::audio_path_does_not_allocate --nocapture) 2>&1 | tee -a "$LOG" | { grep -E "^(test |sung|lyrics|beatbox|output differs|.*expected 0x)|panicked" || true; }
 
-for t in beatbox poly view; do
+for t in beatbox poly view menu; do
 	echo "== Module test: $t"
 	sh "tests/$t.sh" 2>&1 | tee -a "$LOG" | quiet
 done

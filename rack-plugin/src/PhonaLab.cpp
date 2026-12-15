@@ -31,7 +31,7 @@ struct LabValue : TransparentWidget {
 };
 
 static void copyValues(PhonaLab* module) {
-	glfwSetClipboardString(APP->window->win, module->valuesText().c_str());
+	module->copyValues();
 }
 
 // COPY: all values to the clipboard as one line of text.
@@ -61,7 +61,7 @@ struct CopyButton : OpaqueWidget {
 	}
 };
 
-struct PhonaLabWidget : ModuleWidget {
+struct PhonaLabWidget : McpMenuWidget {
 	// Geometry (mm), the same numbers as in tools/panel_lab.py
 	static constexpr float ROW0 = 8.6f, ROW_H = 29.9f, X0 = 1.5f, X1 = 79.78f;
 	static float cellX(int n, int col) { return X0 + (X1 - X0) / n * (col + 0.5f); }
@@ -118,10 +118,7 @@ struct PhonaLabWidget : ModuleWidget {
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuLabel("Put this module next to a Phona that has lyrics"));
 		menu->addChild(createMenuItem("Copy values", "", [=]() { copyValues(module); }));
-		menu->addChild(createMenuItem("Paste values", "", [=]() {
-			const char* t = glfwGetClipboardString(APP->window->win);
-			if (t) module->fromText(t);
-		}));
+		menu->addChild(createMenuItem("Paste values", "", [=]() { module->pasteValues(); }));
 	}
 };
 

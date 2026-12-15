@@ -8,13 +8,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SCHEMA = json.loads((ROOT / 'schema.json').read_text())
 
+def saved_params(model):
+    """The parameters that Rack saves in a patch. The right-click menu settings are parameters
+    too (names "Menu: ..." and "Action: ...", see src/McpMenu.hpp), but Rack does not save them:
+    the module saves these settings in its data."""
+    return [p for p in SCHEMA[model]['params'] if not p['name'].startswith(('Menu: ', 'Action: '))]
+
 def patch(held=False, beat=False):
     modules = []
     def module(model, pos, changes=None, data=None):
         schema = SCHEMA[model]
         m = dict(id=len(modules)+1, plugin='Core' if model=='Notes' else 'Spunoza' if model=='Phona' else 'Fundamental',
                  model=model, version='2.6.6' if model=='Notes' else '2.1.0' if model=='Phona' else '2.6.4',
-                 pos=pos, params=[dict(id=p['id'], value=(changes or {}).get(p['id'],p['default'])) for p in schema['params']])
+                 pos=pos, params=[dict(id=p['id'], value=(changes or {}).get(p['id'],p['default'])) for p in saved_params(model)])
         if 'data' in schema: m['data']=copy.deepcopy(schema['data'])
         if data is not None: m['data']=data
         modules.append(m)
@@ -49,7 +55,7 @@ def validate(p):
     assert not any('Audio' in m['model'] for m in mods.values())
     for m in mods.values():
         specs=SCHEMA[m['model']]['params']
-        assert len({v['id'] for v in m['params']})==len(specs)
+        assert len({v['id'] for v in m['params']})==len(saved_params(m['model']))
         for v in m['params']:
             s=specs[v['id']]; assert s['min'] <= v['value'] <= s['max']
     inputs=set()

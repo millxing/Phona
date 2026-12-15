@@ -1,5 +1,49 @@
 # Phona — VCV Rack plugin: handoff
 
+## Menu settings as hidden parameters for RackMCP (2026-12-14, version 2.6.1)
+
+**Objective and status.** An agent that uses RackMCP can change Rack parameters but cannot open a
+right-click menu. Each menu item of Phona, Phona Script and Phona Lab now also has a hidden Rack
+parameter. Built, all local tests pass, tested in Rack 2.6.6 through RackMCP. Committed on `main`.
+Not done: push, CI on the other three platforms, notarization, release.
+
+**What is new.**
+- `src/McpMenu.hpp`: `McpMenuModule` and `McpMenuWidget`. A module declares `menuSetting`,
+  `menuText` and `menuCommand`, then calls `configWithMenus` in place of `config`. The hidden
+  parameters come after the panel parameters, so no old parameter ID moves.
+- Phona: 29 Polyphony, 30 Quality, 31 Text mode, 32 Text, 33 Action: Clear text.
+- Phona Script: 0 to 7 Phrase 1 to 8, 8 Action: Clear all phrases.
+- Phona Lab: 18 Action: Copy values, 19 Action: Paste values.
+- Phona View and Phona Scope have no menu items of their own: no change.
+- The right-click menus are the same. The patch data keys are the same.
+
+**Decisions, with the reason.**
+- *The module data stays the one saved copy.* The hidden parameters are not saved (`toJson` of the
+  quantity gives null). Thus old patches load with no change and there are not two sources.
+- *A text is the display value of its parameter.* RackMCP `set_parameter` has a `display` field
+  that calls `setDisplayValueString`. The number of the parameter is only a key into a list of the
+  texts of this session (1024 for each text parameter), so that RackMCP Undo, which puts back the
+  old number, gives the old text.
+- *The sync runs in the widget `step()` and in `toJson()`.* RackMCP makes a fingerprint from
+  `toJson()` immediately after a write. Without the sync there, the next commit gets a patch conflict.
+- *Commands run only in the widget `step()` and only on the value 1.* Patch load and Initialize
+  cannot start a command.
+
+**Verification.** `sh tests/menu.sh` (new, in `tests/ci.sh`), `beatbox.sh`, `poly.sh`, `view.sh`,
+`tests/patches/check.sh`: all pass on mac-arm64. In Rack through RackMCP: voices, quality, text mode,
+text and phrases set and read back from the module data; Undo gave the old fingerprint; the two clear
+commands ran; a commit after them worked; save and load kept the data and saved no hidden parameter.
+
+**Changed test fixtures.** `tests/patches/schema.json` has the five new Phona parameters.
+`tests/patches/generate.py` does not write parameters whose names start with `Menu: ` or `Action: `.
+The three `.vcv` fixtures are the same.
+
+**Open risks.**
+- Phona Lab's two commands were not run in Rack (they read and write the system clipboard).
+- Phona Script saves the current phrase number (`phrase`). It changes on each NEXT trigger, thus a
+  RackMCP commit can get a patch conflict while a song plays. Not changed.
+- RackMCP limits a display value to 256 characters. Longer lyrics need Phona Script.
+
 ## Engine update to 9ce7771 (2026-12-01, version 2.6.0)
 
 **Objective and status.** The engine fork moved from upstream 092b16c to 9ce7771 (292 commits).

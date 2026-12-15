@@ -1,6 +1,7 @@
 #pragma once
 #include "plugin.hpp"
 #include "PhonaTap.hpp"
+#include "McpMenu.hpp"
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -15,10 +16,13 @@
 // under a sequence lock, and Phona's audio thread copies it from there (no locks, no allocation).
 // The phrase choice (`want`) is made here in process(); Phona reads it when a gate opens and
 // writes back the phrase it sings (`current`), for the display.
-struct PhonaScript : Module {
+struct PhonaScript : McpMenuModule {
 	static constexpr int SLOTS = 8;
 	static constexpr int LEN = 256; // bytes per phrase, with the closing 0
 	enum ParamId { PARAMS_LEN };
+	// The entries of the right-click menu are parameters with no knob (see McpMenu.hpp):
+	// phrase 1 to 8 are parameters 0 to 7, then "Clear all phrases". Keep this order.
+	enum MenuParamId { MENU_PHRASE_PARAM = PARAMS_LEN, MENU_CLEAR_PARAM = MENU_PHRASE_PARAM + 8, ALL_PARAMS_LEN };
 	enum InputId { NEXT_INPUT, RESET_INPUT, SELECT_INPUT, INPUTS_LEN };
 	enum LightId { LINK_LIGHT, LIGHTS_LEN };
 
@@ -36,7 +40,10 @@ struct PhonaScript : Module {
 	int lastSelect = -1;
 
 	PhonaScript() {
-		config(PARAMS_LEN, INPUTS_LEN, 0, LIGHTS_LEN);
+		for (int i = 0; i < SLOTS; i++)
+			menuText(string::f("Phrase %d", i + 1), [this, i]() { return phrase(i); }, [this, i](const std::string& s) { setPhrase(i, s); });
+		menuCommand("Clear all phrases", [this](ModuleWidget*) { clearPhrases(); });
+		configWithMenus(PARAMS_LEN, INPUTS_LEN, 0, LIGHTS_LEN);
 		configInput(NEXT_INPUT, "Next phrase (trigger; empty phrases are skipped)");
 		configInput(RESET_INPUT, "Reset (trigger): phrase 1, syllable 1");
 		configInput(SELECT_INPUT, "Select phrase (0 to 10 V = phrase 1 to 8, 1.25 V each)");
@@ -53,6 +60,9 @@ struct PhonaScript : Module {
 	std::string phrase(int i) {
 		std::lock_guard<std::mutex> lock(textMutex);
 		return text[i];
+	}
+	void clearPhrases() {
+		for (int i = 0; i < SLOTS; i++) setPhrase(i, "");
 	}
 	void publishLocked() {
 		unsigned m = 0;

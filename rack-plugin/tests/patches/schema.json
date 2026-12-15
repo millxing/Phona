@@ -833,6 +833,41 @@
         "min": -1.0,
         "max": 1.0,
         "default": 1.0
+      },
+      {
+        "id": 29,
+        "name": "Menu: Polyphony (max voices)",
+        "min": 1.0,
+        "max": 4.0,
+        "default": 1.0
+      },
+      {
+        "id": 30,
+        "name": "Menu: Quality",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "id": 31,
+        "name": "Menu: Text mode",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "id": 32,
+        "name": "Menu: Text (lyrics, or a beatbox pattern)",
+        "min": 0.0,
+        "max": 1023.0,
+        "default": 0.0
+      },
+      {
+        "id": 33,
+        "name": "Action: Clear text",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
       }
     ],
     "inputs": [
@@ -912,10 +947,10 @@
       }
     ],
     "data": {
-      "lyrics": "",
       "beatbox": false,
       "voices": 1,
-      "quality": "eco"
+      "quality": "eco",
+      "lyrics": ""
     }
   }
 }

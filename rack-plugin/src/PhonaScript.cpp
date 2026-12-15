@@ -80,7 +80,7 @@ struct PhraseField : ui::TextField {
 	}
 };
 
-struct PhonaScriptWidget : ModuleWidget {
+struct PhonaScriptWidget : McpMenuWidget {
 	// Panel geometry (mm), the same numbers as in tools/panel_view.py
 	static constexpr float W = 71.12f, DISP_X0 = 1.6f, DISP_Y0 = 9.4f, DISP_Y1 = 100.4f;
 	PhonaScriptWidget(PhonaScript* module) {
@@ -122,9 +122,7 @@ struct PhonaScriptWidget : ModuleWidget {
 			f->setText(module->phrase(i));
 			menu->addChild(f);
 		}
-		menu->addChild(createMenuItem("Clear all phrases", "", [=]() {
-			for (int i = 0; i < PhonaScript::SLOTS; i++) module->setPhrase(i, "");
-		}));
+		menu->addChild(createMenuItem("Clear all phrases", "", [=]() { module->clearPhrases(); }));
 	}
 };
 

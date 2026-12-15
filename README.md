@@ -70,6 +70,7 @@ by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plu
 - [Phona View](#phona-view)
 - [Phona Scope](#phona-scope)
 - [Phona Script](#phona-script)
+- [Control from RackMCP](#control-from-rackmcp)
 - [Patch ideas](#patch-ideas)
 - [Troubleshooting](#troubleshooting)
 - [Known limits](#known-limits)
@@ -469,6 +470,44 @@ to 255 characters. Empty phrases are skipped.
 - Phona's own RESET starts the current phrase again from its first syllable.
 - In beatbox mode, each phrase is a beat pattern (`B t Pf .`).
 
+## Control from RackMCP
+
+[RackMCP](https://github.com/ColonelKernel/vcv-rack-mcp) lets an AI agent build and change a Rack patch.
+An agent can change Rack parameters, but it cannot open a right-click menu. Thus, from version 2.6.1,
+each menu item of Phona and Phona Script also has a hidden Rack parameter. These parameters have no
+knob on the panel and Rack does not save them. The module saves the settings in the patch, as before.
+
+**Phona**
+
+| ID | Parameter | Values |
+|---:|---|---|
+| 29 | `Menu: Polyphony (max voices)` | 1 to 4 |
+| 30 | `Menu: Quality` | 0 = Eco, 1 = Full (more CPU) |
+| 31 | `Menu: Text mode` | 0 = Lyrics, 1 = Beatbox |
+| 32 | `Menu: Text (lyrics, or a beatbox pattern)` | Text. See below. |
+| 33 | `Action: Clear text` | 1 = remove the text |
+
+**Phona Script**
+
+| ID | Parameter | Values |
+|---:|---|---|
+| 0 to 7 | `Menu: Phrase 1` to `Menu: Phrase 8` | Text. See below. |
+| 8 | `Action: Clear all phrases` | 1 = remove all phrases |
+
+**How to use them**
+
+- A **setting** is a number. Write the number, for example 3 to parameter 29 for three voices.
+- A **text** is the display value of its parameter. In a RackMCP `set_parameter` operation, use
+  `display` with the words, not `value`. `inspect_module` shows the current text as `displayValue`.
+  The number of a text parameter has no meaning for you. Do not write it.
+- RackMCP accepts a display value of up to 256 characters. For a longer song, use the 8 phrases of
+  Phona Script.
+- A **command** runs one time when you write 1. It goes back to 0 (Idle) after the next update of the
+  Rack window.
+- RackMCP Undo puts back the settings and texts of the last transaction. It cannot put back text that a
+  command removed.
+- Rack Randomize does not change these parameters.
+
 ## Patch ideas
 
 - **A singer for your sequencer.** Sequencer CV to V/OCT, sequencer gate to GATE, words in the text
@@ -546,7 +585,7 @@ make install   # or: make share  (package without the build machine's user name,
 ```
 
 Tests: `cd rack-plugin/rust && cargo test --release -- --test-threads=1`, and the scripts in
-`rack-plugin/tests/` (`poly.sh`, `view.sh`).
+`rack-plugin/tests/` (`poly.sh`, `view.sh`, `menu.sh`).
 
 More detail on the design and the measurements: [rack-plugin/HANDOFF.md](rack-plugin/HANDOFF.md).
 
