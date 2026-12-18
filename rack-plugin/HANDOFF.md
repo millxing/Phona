@@ -1,5 +1,76 @@
 # Phona — VCV Rack plugin: handoff
 
+## IPA phoneme input (2026-12-18, version 2.7.0)
+
+**Objective and status.** A forum user asked if Phona accepts phoneme notation. It did not: the
+text field took English words only. Lyrics text now also takes IPA, in square brackets or between
+slashes (`twinkle [twɪŋ.kəl] /stɑɹ/`). Built, all local tests pass. The user installed 2.7.0 in
+Rack and sang words and IPA text on 2026-12-18, reported no fault, and asked for the commit and the
+push. The user heard no difference between an English sentence as words and as IPA. That is the
+design: the two give the same plan (see Verification). IPA is for the sounds that words cannot give.
+
+**What is new.**
+- `rust/src/lib.rs`: `sung_lyrics` cuts the text into plain parts (the engine's lyrics reader, as
+  before) and IPA parts (`ipa_syllables`, which uses the engine's `tokenize_ipa`). `Sung` = a
+  syllable and an optional `glide` vowel. `plan_on` and `plan_off` take a `Sung`.
+- The engine fork is unchanged (`engine-fork.patch` is the same).
+- An IPA syllable's text has brackets (`[twɪŋ]`). The VOWEL plate, Phona View and Phona Scope use
+  DejaVu Sans for it and do not make capitals. `userTextFont` in `panel.hpp` chooses the font. The
+  Phona Script display uses it for a row with a character outside ASCII.
+- Phona Script: the phrases are joined with a line end, not a space (`Phona.cpp`, worker).
+- README: new part "Sing phonemes (IPA)". The hyphen example `ti-ger` was wrong (it sings
+  [ti] [dʒɚ]) and is now `sing-ing`.
+- `rust/examples/ipa_symbols.rs` prints the symbol lists of the README. `examples/sing.rs` has
+  three IPA cases and an optional name filter (arg 2).
+
+**Decisions, with the reason.** The user asked for "IPA phoneme input" and gave no details. All
+of these are the agent's choices and are open for review.
+- *Brackets and slashes, not a mode.* Words and IPA can be in one text, and old patches do not
+  change. A slash counts only at the edges of a word (`and/or` stays two words). A bracket that
+  is not closed ends at the line end, so that one phrase of a Script cannot change the next.
+- *In the wrapper, not in the engine.* The fork stays small. The plain parts still go through
+  `lyrics_to_syllables`, so a front end that upstream adds later is not lost.
+- *Sounds only.* Stress, length, aspiration, palatal and nasal marks do not change the sound:
+  `bare` and `plan_on` keep only the symbol, as for English words. The gate sets the length and
+  NASAL sets the velum.
+- *Two vowels together are one syllable* (held vowel, then the second at note-off, as for the 5
+  diphthongs the engine knows). Dictionary IPA writes [əʊ] [ɪə] with no mark, and a vowel that
+  became its own syllable would move all later syllables to the wrong notes. A dot, a stress
+  mark or a length mark between the vowels gives two syllables.
+- *One consonant between vowels starts the next syllable*; of more, the longest English onset
+  (at least one consonant). For English this is the engine's rule, but [ŋ] also goes right.
+- *7 vowel letters with no sound are sung as the nearest vowel* (`NEAR_VOWEL`: ɜ ɘ ɵ -> ə,
+  ɞ ɶ -> œ, ʉ -> u, ʏ -> y). British dictionaries write [ɜː] for "bird".
+- *A syllabic consonant (n̩) is [ə] + the consonant.* A part with no vowel joins the next syllable.
+
+**Verification** (mac-arm64, all pass).
+- `cargo test --release --lib ipa_test`: the same sounds as a word and as IPA give the same plan
+  (6 texts, 2 bodies); syllable splits (7 texts); texts with no vowel give no lyrics and no panic;
+  two vowels give a held vowel and a glide at note-off; every symbol of `known_ipa_symbols` (110)
+  sings for 2 bodies x 2 qualities with a live voice, finite output, peak below 2.0, RMS above 0.03
+  (measured peak 0.39 to 1.42; English stops have the same peaks). This test takes 20 s.
+- `tests/cross_platform.rs`: the checksums are the same, so words sound as before, bit for bit.
+- `tests/menu.cpp`: IPA text through the text parameter, save and load. `tests/view.cpp`: an IPA
+  phrase with an open bracket in a Script, phrase ranges, the syllable in the View.
+- `tests/ci.sh`: all tests pass.
+- Rack's text field (SDK 2.6.x) moves and deletes by UTF-8 character (tested headless with
+  Backspace, Left, Delete and a typed U+0259).
+
+**Open risks.**
+- The user used IPA text in Rack and reported no display fault, but did not say which displays
+  (VOWEL plate, View, Scope, Script) were on screen. The agent did not see the Rack window.
+- The sounds that English does not use have less adjustment in the engine. It is not known which
+  of them the user heard.
+- IPA symbols are not on a keyboard. The user could only paste them. A notation with normal keys
+  (ARPABET or X-SAMPA) was proposed, not decided.
+- [r] is a rolled r. English dictionaries often write /r/ for [ɹ]. The README says this.
+- Song lyrics with section names in brackets (`[Chorus]`) are now read as IPA.
+- RackMCP limits a display value to 256 characters. Not tested: if that limit counts bytes (an
+  IPA symbol has 2).
+
+**Next steps.** Check the CI result for the other platforms after the push. Release 2.7.0 when
+the user asks (`make notarize`, tag). Ask the forum user which typed notation they use.
+
 ## Menu settings as hidden parameters for RackMCP (2026-12-14, version 2.6.1)
 
 **Objective and status.** An agent that uses RackMCP can change Rack parameters but cannot open a

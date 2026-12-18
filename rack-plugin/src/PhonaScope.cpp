@@ -491,9 +491,11 @@ struct ScopeDisplay : TransparentWidget {
 		drawVowels(vg, rVow, *fr);
 		// voice, syllable and speech sound, in the tract box's title row
 		std::string id = string::f("V%d", fr->voice + 1);
+		bool ipa = false; // a syllable typed in IPA: its own font, and no capitals (they are other sounds)
 		if (fr->lyrics && fr->syllable[0]) {
 			std::string syl = fr->syllable;
-			for (char& ch : syl) ch = std::toupper((unsigned char) ch);
+			ipa = syl[0] == '[';
+			if (!ipa) for (char& ch : syl) ch = std::toupper((unsigned char) ch);
 			id += "  " + syl;
 		}
 		float idx = rTract.x + rTract.w - 3.f;
@@ -501,7 +503,7 @@ struct ScopeDisplay : TransparentWidget {
 			vd::text(vg, idx, rTract.y + 2.f, string::f("/%s/", fr->vis.phoneme).c_str(), mm2px(2.6f), vd::WHITE, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP, true);
 			idx -= mm2px(9.f);
 		}
-		vd::text(vg, idx, rTract.y + 3.f, id.c_str(), mm2px(2.1f), vd::AMBER, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+		vd::text(vg, idx, rTract.y + 3.f, id.c_str(), mm2px(2.1f), vd::AMBER, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP, ipa);
 		nvgRestore(vg);
 	}
 

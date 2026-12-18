@@ -389,6 +389,19 @@ int main(int argc, char** argv) {
 		assert(m.activeLyr->pLen[0] == 3 && m.activeLyr->pStart[2] == 3);
 		a = sing(); b = sing(); c = sing(); d = sing();
 		assert(a == 0 && b == 1 && c == 2 && d == 0);
+		// IPA: a phrase in brackets. A bracket with no closing mark ends with its phrase, so the
+		// next phrase is read as words. The View shows the IPA syllable in brackets.
+		sc.setPhrase(0, "one [\xCA\x83\xC9\x91 la"); // one [ʃɑ la
+		scriptReady(true);
+		L = m.activeLyr;
+		assert(L->pLen[0] == 3 && L->pStart[2] == 3 && L->pLen[2] == 3 && L->n == 6);
+		assert(std::string(L->texts[1].data()) == "[\xCA\x83\xC9\x91]" && std::string(L->texts[2].data()) == "[la]" && std::string(L->texts[3].data()) == "red");
+		trig(PhonaScript::RESET_INPUT);
+		a = sing(); b = sing();
+		assert(a == 0 && b == 1 && std::string(view.read().syllable) == "[\xCA\x83\xC9\x91]");
+		sc.setPhrase(0, "one two three");
+		scriptReady(true);
+		trig(PhonaScript::RESET_INPUT);
 		// save and load
 		json_t* j = sc.dataToJson();
 		PhonaScript sc2;

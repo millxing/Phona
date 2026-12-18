@@ -12,6 +12,14 @@ static const NVGcolor CARD_HEAD = nvgRGB(0xd8, 0xd0, 0xc1);
 static inline std::shared_ptr<window::Font> panelFont() {
 	return APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 }
+// The font for text that the user typed. The panel font has no IPA symbols, so text with a
+// character outside ASCII, or a syllable typed in IPA (it comes in brackets: "[twɪŋ]"), gets
+// Rack's DejaVu Sans.
+static inline std::shared_ptr<window::Font> userTextFont(const std::string& text) {
+	bool wide = !text.empty() && text[0] == '[';
+	for (char c : text) wide = wide || (unsigned char) c >= 0x80;
+	return wide ? APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf")) : panelFont();
+}
 
 // Panel text (Rack's SVG reader has no text, so the widget draws it).
 struct PanelLabel : TransparentWidget {

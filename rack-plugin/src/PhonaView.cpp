@@ -712,8 +712,9 @@ struct ViewDisplay : TransparentWidget {
 		}
 		if (fr->lyrics && fr->syllable[0]) {
 			std::string syl = fr->syllable;
-			for (char& ch : syl) ch = std::toupper((unsigned char) ch);
-			text(vg, box.size.x / 2.f, y, syl.c_str(), big, V_AMBER, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+			bool ipa = syl[0] == '['; // typed in IPA: its own font, and no capitals (they are other sounds)
+			if (!ipa) for (char& ch : syl) ch = std::toupper((unsigned char) ch);
+			text(vg, box.size.x / 2.f, y, syl.c_str(), big, V_AMBER, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, ipa);
 		}
 		if (fr->vis.phoneme[0]) {
 			char ph[40];

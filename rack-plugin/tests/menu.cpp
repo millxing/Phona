@@ -170,6 +170,19 @@ int main() {
 		CHECK(dump(j) == dump(k));
 		json_decref(j);
 		json_decref(k);
+		// IPA text (UTF-8, 2 bytes for each symbol) goes through the text parameter and the patch data.
+		const std::string ipa = "one [\xCA\x83\xC9\x91] /tw\xC9\xAA\xC5\x8B.k\xC9\x99l/"; // one [ʃɑ] /twɪŋ.kəl/
+		setDisplay(b, Phona::MENU_TEXT_PARAM, ipa);
+		b.stepMenus(nullptr);
+		j = b.toJson();
+		const char* saved = json_string_value(json_object_get(json_object_get(j, "data"), "lyrics"));
+		CHECK(b.getLyrics() == ipa && saved && ipa == saved);
+		Phona d;
+		d.model = modelPhona;
+		d.fromJson(j);
+		d.stepMenus(nullptr);
+		CHECK(d.getLyrics() == ipa && d.paramQuantities[Phona::MENU_TEXT_PARAM]->getDisplayValueString() == ipa);
+		json_decref(j);
 
 		// A patch from an older version (no menu parameters, 3 voices, Full, beatbox text).
 		json_error_t err;

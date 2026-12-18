@@ -335,7 +335,8 @@ struct Phona : McpMenuModule {
 					int end = 0;
 					for (int i = 0; i < PhonaScript::SLOTS; i++) {
 						if (!PhonaScript::hasWords(phr[i])) continue;
-						text += (text.empty() ? "" : " ") + phr[i];
+						// a line end between phrases: IPA text with no closing bracket ends with its phrase
+						text += (text.empty() ? "" : "\n") + phr[i];
 						int len;
 						if (beat) {
 							std::istringstream in(text);
@@ -919,7 +920,7 @@ struct ValueDisplay : TransparentWidget {
 			text = module->shownSyllable();
 			live = false;
 		}
-		std::shared_ptr<window::Font> font = panelFont();
+		std::shared_ptr<window::Font> font = sung ? userTextFont(text) : panelFont();
 		if (!font) return;
 		nvgFontFaceId(args.vg, font->handle);
 		nvgFontSize(args.vg, dark ? 7.5f : 6.3f);
@@ -1194,7 +1195,7 @@ struct LyricsField : ui::TextField {
 	Phona* module = nullptr;
 	LyricsField() {
 		box.size.x = 320.f;
-		placeholder = "Words, or B t Pf t . in Beatbox mode";
+		placeholder = "Words, IPA in [brackets], or B t Pf t . in Beatbox mode";
 	}
 	void onChange(const ChangeEvent& e) override {
 		if (module) module->setLyrics(getText());
@@ -1216,6 +1217,7 @@ void PhonaWidget::appendContextMenu(Menu* menu) {
 	menu->addChild(createCheckMenuItem("Lyrics mode", "", [=]() { return !module->beatMode.load(); }, [=]() { module->setBeatMode(false); }));
 	menu->addChild(createCheckMenuItem("Beatbox mode", "", [=]() { return module->beatMode.load(); }, [=]() { module->setBeatMode(true); }));
 	menu->addChild(createMenuLabel("Lyrics: next syllable per gate; empty = vowel"));
+	menu->addChild(createMenuLabel("IPA in brackets or slashes: [twɪŋ.kəl] /stɑɹ/"));
 	menu->addChild(createMenuLabel("Beatbox: B kick, Pf snare, t hat, . rest"));
 	menu->addChild(createMenuLabel("Space-separated; invalid = silent step (?)"));
 	if (module->scriptOn.load()) menu->addChild(createMenuLabel("A Phona Script is attached: its phrases replace this text"));

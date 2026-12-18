@@ -46,12 +46,20 @@ struct ScriptList : OpaqueWidget {
 			}
 			NVGcolor num = singing ? nvgRGB(0xf0, 0xa8, 0x3c) : nvgRGB(0x8a, 0x80, 0x70);
 			nvgFillColor(vg, num);
+			nvgFontFaceId(vg, font->handle);
 			nvgText(vg, 6.f, y + h / 2.f, string::f("%d", i + 1).c_str(), NULL);
 			// the text, cut to the row with "..."
 			std::string t = empty ? "-" : shown[i];
 			float maxW = w - 22.f;
+			std::shared_ptr<window::Font> textFont = userTextFont(t); // IPA symbols need another font
+			if (!textFont) textFont = font;
+			nvgFontFaceId(vg, textFont->handle);
 			if (nvgTextBounds(vg, 0, 0, t.c_str(), NULL, NULL) > maxW) {
-				while (!t.empty() && nvgTextBounds(vg, 0, 0, (t + "...").c_str(), NULL, NULL) > maxW) t.pop_back();
+				while (!t.empty() && nvgTextBounds(vg, 0, 0, (t + "...").c_str(), NULL, NULL) > maxW) {
+					// one UTF-8 character: its last bytes (10xxxxxx), then its first byte
+					while (!t.empty() && ((unsigned char) t.back() & 0xC0) == 0x80) t.pop_back();
+					if (!t.empty()) t.pop_back();
+				}
 				t += "...";
 			}
 			nvgFillColor(vg, empty ? nvgRGB(0x55, 0x50, 0x48) : singing ? nvgRGB(0xff, 0xe2, 0xb0) : nvgRGB(0xd8, 0xd0, 0xc1));
@@ -118,7 +126,7 @@ struct PhonaScriptWidget : McpMenuWidget {
 			PhraseField* f = new PhraseField;
 			f->module = module;
 			f->slot = i;
-			f->placeholder = i == 0 ? "Words (a hyphen splits a word into syllables)" : "Empty: skipped";
+			f->placeholder = i == 0 ? "Words (a hyphen splits syllables), or IPA in [brackets]" : "Empty: skipped";
 			f->setText(module->phrase(i));
 			menu->addChild(f);
 		}

@@ -1,5 +1,6 @@
 //! Offline test of lyrics mode: gates and pitches as a sequencer would send them, sung to a text.
-//! Writes WAV files to the directory in arg 1.   cargo run --release --example sing -- <dir>
+//! Writes WAV files to the directory in arg 1.   cargo run --release --example sing -- <dir> [name part]
+//! With arg 2, only the cases whose name contains it ("ipa").
 use chimera_rack::*;
 use std::ffi::CString;
 use std::io::Write;
@@ -18,14 +19,22 @@ fn main() {
     let dir = std::env::args().nth(1).expect("output dir");
     // (text, midi notes, beat seconds, gate share of the beat)
     let twinkle = [60, 60, 67, 67, 69, 69, 67, 67, 65, 65, 64, 64, 62, 62, 60, 60];
-    let cases: [(&str, &str, &[i32], f64, f64); 4] = [
+    let only = std::env::args().nth(2).unwrap_or_default();
+    let jacques = [60, 62, 64, 60, 60, 62, 64, 60, 64, 65, 67, 64, 65, 67];
+    let cases: [(&str, &str, &[i32], f64, f64); 7] = [
         ("twinkle", "twinkle twinkle little star, how I wonder what you are", &twinkle[..14], 0.5, 0.8),
         ("twinkle_fast", "twinkle twinkle little star, how I wonder what you are", &twinkle[..14], 0.25, 0.5),
         ("twinkle_trig", "twinkle twinkle little star, how I wonder what you are", &twinkle[..14], 0.5, 0.01),
         ("words", "the quick brown fox jumps over the lazy dog", &[55, 57, 59, 60, 62, 60, 59, 57, 55, 55, 55], 0.45, 0.85),
+        // IPA: the words of "twinkle" as the dictionary has them (the same sound as the words), a
+        // British reading with diphthongs that the engine has no entry for, and French
+        ("ipa_twinkle", "[twɪŋ.kəl twɪŋ.kəl lɪ.təl stɑɹ haʊ aɪ wʌn.dɚ wʌt ju ɑɹ]", &twinkle[..14], 0.5, 0.8),
+        ("ipa_british", "/ˈtwɪŋkl̩ ˈtwɪŋkl̩ ˈlɪtl̩ stɑː haʊ aɪ ˈwʌndə wɒt juː ɑː/", &twinkle[..14], 0.5, 0.8),
+        ("ipa_french", "[fʁɛ.ʁə ʒa.kə fʁɛ.ʁə ʒa.kə dɔʁ.me vu dɔʁ.me vu]", &jacques, 0.5, 0.8),
     ];
     for (female, body) in [(0.0, "male"), (1.0, "female")] {
         for (name, text, notes, beat, share) in cases {
+            if !name.contains(only.as_str()) { continue; }
             let c = CString::new(text).unwrap();
             let l = chim_lyrics_new(c.as_ptr(), female, std::ptr::null());
             let n_syl = chim_lyrics_len(l);

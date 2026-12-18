@@ -18,7 +18,9 @@ use chimera::voice::human_voice::SourcePatch;
 use chimera::control::score::{ControlKey, Gesture, Targets};
 use chimera::phonetics::english::EnglishG2P;
 use chimera::phonetics::Segment;
-use chimera::phonetics::syllables::lyrics_to_syllables;
+use chimera::phonetics::ipa::tokenize_ipa;
+use chimera::phonetics::planner::is_vowel;
+use chimera::phonetics::syllables::{is_english_onset, lyrics_to_syllables, syllabify_with};
 use std::ffi::{c_char, CStr};
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -385,20 +387,19 @@ fn bare(segs: &[Segment], body: BodyMix) -> Vec<Segment> {
 
 /// The note-on plan: the onset consonants at their spoken length (the engine's live planner
 /// makes them 0.7 times as long), then the vowel, held open-ended.
-fn plan_on(s: &Syllable, body: BodyMix) -> Vec<Gesture> {
-    let mut segs = bare(&s.onset, body);
-    let parts = diphthong_parts(&s.nucleus.ipa);
-    segs.push(Segment { ipa: parts.map_or(s.nucleus.ipa.clone(), |p| p.0.to_string()), dur: Some(30.0), f0: Some(220.0), stress: Some(1), ..Default::default() });
+fn plan_on(s: &Sung, body: BodyMix) -> Vec<Gesture> {
+    let mut segs = bare(&s.syl.onset, body);
+    segs.push(Segment { ipa: s.vowels().0, dur: Some(30.0), f0: Some(220.0), stress: Some(1), ..Default::default() });
     plan_utterance(&segs, &PlanOptions { body, t0: ON_T0, f0: Some(220.0), intonation: Some(Intonation::Flat), open_end: Some(true), ..Default::default() }).gestures
 }
 
 /// The note-off plan: the diphthong's glide and the coda at its spoken length.
-fn plan_off(s: &Syllable, body: BodyMix) -> Vec<Gesture> {
+fn plan_off(s: &Sung, body: BodyMix) -> Vec<Gesture> {
     let mut segs: Vec<Segment> = Vec::new();
-    if let Some((_, b)) = diphthong_parts(&s.nucleus.ipa) {
-        segs.push(Segment { ipa: b.to_string(), dur: Some(0.07), stress: Some(1), f0: Some(220.0), ..Default::default() });
+    if let Some(b) = s.vowels().1 {
+        segs.push(Segment { ipa: b, dur: Some(0.07), stress: Some(1), f0: Some(220.0), ..Default::default() });
     }
-    segs.extend(bare(&s.coda, body));
+    segs.extend(bare(&s.syl.coda, body));
     if segs.is_empty() {
         return Vec::new();
     }
@@ -431,9 +432,149 @@ fn sung_syllable(w: &str) -> Option<&'static [&'static str]> {
     })
 }
 
+/// A syllable to sing. `glide`: the vowel that the nucleus moves to at the end of the note, for a
+/// diphthong typed in IPA that the engine has no entry for ([əʊ], [ɪə]).
+struct Sung {
+    syl: Syllable,
+    glide: Option<String>,
+}
+
+impl Sung {
+    /// The vowel held for the note, and the vowel it moves to at the end (a diphthong).
+    fn vowels(&self) -> (String, Option<String>) {
+        match diphthong_parts(&self.syl.nucleus.ipa) {
+            Some((a, b)) => (a.to_string(), Some(b.to_string())),
+            None => (self.syl.nucleus.ipa.clone(), self.glide.clone()),
+        }
+    }
+}
+
+/// Vowel letters that the IPA reader knows and the voice has no sound for, and the nearest vowel
+/// that it has. A vowel that is not sung would move all later syllables to the wrong notes.
+const NEAR_VOWEL: [(&str, &str); 7] = [("ɜ", "ə"), ("ɘ", "ə"), ("ɵ", "ə"), ("ɞ", "œ"), ("ɶ", "œ"), ("ʉ", "u"), ("ʏ", "y")];
+
+/// One piece of IPA text (no spaces or dots) → the sounds that the voice has. Marks for stress and
+/// length stay on the segments: `ipa_syllables` reads them, the planner does not.
+fn ipa_sounds(piece: &str) -> Vec<Segment> {
+    // A syllabic consonant (n̩, l̩) is sung as [ə] and the consonant: "bʌtn̩" has 2 syllables.
+    const SYLLABIC: char = '\u{329}';
+    let mut chars: Vec<char> = Vec::new();
+    for c in piece.chars() {
+        if c == SYLLABIC {
+            if let Some(k) = chars.iter().rposition(|x| !('\u{300}'..='\u{36F}').contains(x)) {
+                chars.insert(k, 'ə');
+            }
+            continue;
+        }
+        chars.push(c);
+    }
+    let text: String = chars.into_iter().collect();
+    tokenize_ipa(&text)
+        .into_iter()
+        .filter_map(|mut s| {
+            if let Some((_, near)) = NEAR_VOWEL.iter().find(|(v, _)| *v == s.ipa) {
+                s.ipa = near.to_string();
+            }
+            let sound = is_vowel(&s.ipa, BodyMix::MALE) || (phoneme(&s.ipa, BodyMix::MALE).is_some() && phoneme(&s.ipa, BodyMix::FEMALE).is_some());
+            sound.then_some(s)
+        })
+        .collect()
+}
+
+/// IPA text (the part between the brackets) → syllables.
+/// - A space, a dot or a hyphen ends a syllable.
+/// - Without one, a single consonant between two vowels starts the second syllable. Of more
+///   consonants, the longest group that can start an English syllable does (at least one).
+/// - Two vowels with nothing between them are one syllable: the note holds the first and moves to
+///   the second at its end. A length mark or a stress mark between them makes two syllables.
+/// - A piece with no vowel joins the next syllable, or the last one if there is no next.
+/// Each syllable's text is its IPA in brackets, for the panel.
+fn ipa_syllables(span: &str) -> Vec<Sung> {
+    let single = |s: &Segment| diphthong_parts(&s.ipa).is_none();
+    let mut out: Vec<Sung> = Vec::new();
+    let mut waiting: Vec<Segment> = Vec::new();
+    for piece in span.split(|c: char| c.is_whitespace() || matches!(c, '.' | '-' | ',' | '|' | '‖')).filter(|p| !p.is_empty()) {
+        let segs = ipa_sounds(piece);
+        let parts = syllabify_with(&segs, |c| c.len() == 1 || is_english_onset(c));
+        if parts.is_empty() {
+            waiting.extend(segs);
+            continue;
+        }
+        let mut k = 0;
+        while k < parts.len() {
+            let p = &parts[k];
+            let mut onset = std::mem::take(&mut waiting);
+            onset.extend(p.onset.iter().cloned());
+            let mut coda = p.coda.clone();
+            let mut glide = None;
+            if let Some(next) = parts.get(k + 1) {
+                let long = p.nucleus.dur.is_some();
+                let stressed = next.nucleus.stress.is_some_and(|x| x > 0);
+                if p.coda.is_empty() && next.onset.is_empty() && single(&p.nucleus) && single(&next.nucleus) && !long && !stressed {
+                    glide = Some(next.nucleus.ipa.clone());
+                    coda = next.coda.clone();
+                    k += 1;
+                }
+            }
+            let nucleus = Segment { ipa: p.nucleus.ipa.clone(), stress: Some(1), ..Default::default() };
+            out.push(Sung { syl: Syllable { onset, nucleus, coda, ..Default::default() }, glide });
+            k += 1;
+        }
+    }
+    if let Some(last) = out.last_mut() {
+        last.syl.coda.append(&mut waiting);
+    }
+    for s in out.iter_mut() {
+        let ipa = |v: &[Segment]| v.iter().map(|x| x.ipa.as_str()).collect::<String>();
+        s.syl.text = format!("[{}{}{}{}]", ipa(&s.syl.onset), s.syl.nucleus.ipa, s.glide.as_deref().unwrap_or(""), ipa(&s.syl.coda));
+    }
+    out
+}
+
+/// Lyrics text → syllables. Text in square brackets, or between two slashes on one line, is IPA
+/// ("[ʃɑ]", "/twɪŋ.kəl/"). A bracket that is not closed ends at the end of its line. A slash
+/// counts only at the edge of a word, so "and/or" stays two words. All other text goes through
+/// the engine's lyrics reader. Melisma marks are dropped: a pitch change with the gate held is
+/// done with V/OCT.
+fn sung_lyrics(text: &str, words: &impl Fn(&str, bool) -> Vec<Segment>) -> Vec<Sung> {
+    let s: Vec<char> = text.chars().collect();
+    let mut out: Vec<Sung> = Vec::new();
+    let plain = |from: usize, to: usize, out: &mut Vec<Sung>| {
+        if from < to {
+            let t: String = s[from..to].iter().collect();
+            out.extend(lyrics_to_syllables(&t, words).into_iter().filter(|x| x.melisma != Some(true)).map(|syl| Sung { syl, glide: None }));
+        }
+    };
+    let (mut i, mut start) = (0, 0);
+    while i < s.len() {
+        let line_end = |from: usize| s[from..].iter().position(|c| *c == '\n').map_or(s.len(), |k| from + k);
+        let close = match s[i] {
+            '[' => Some(s[i + 1..line_end(i + 1)].iter().position(|c| *c == ']').map_or(line_end(i + 1), |k| i + 1 + k)),
+            '/' if i == 0 || !s[i - 1].is_alphanumeric() => {
+                (i + 1..line_end(i + 1)).find(|&j| s[j] == '/' && s.get(j + 1).is_none_or(|c| !c.is_alphanumeric()))
+            }
+            _ => None,
+        };
+        match close {
+            Some(j) => {
+                plain(start, i, &mut out);
+                let span: String = s[i + 1..j].iter().collect();
+                out.extend(ipa_syllables(&span));
+                // after the closing mark; a line end that closed a bracket stays in the plain text
+                i = if j < s.len() && s[j] != '\n' { j + 1 } else { j };
+                start = i;
+            }
+            None => i += 1,
+        }
+    }
+    plain(start, s.len(), &mut out);
+    out
+}
+
 /// Lyrics text → syllable plans. `text` is UTF-8 (NUL-terminated). Words are looked up in the CMU
 /// pronouncing dictionary (letter-to-sound rules for the rest); a typed hyphen splits syllables
-/// ("ti-ger"). Allocates: call OFF the audio thread. Returns null on failure or for no syllables.
+/// ("ti-ger"). Text in square brackets or between slashes is IPA (see `sung_lyrics`).
+/// Allocates: call OFF the audio thread. Returns null on failure or for no syllables.
 #[no_mangle]
 pub extern "C" fn chim_lyrics_new(text: *const c_char, female: f64, tune: *const f64) -> *mut ChimLyrics {
     if text.is_null() {
@@ -450,9 +591,8 @@ pub extern "C" fn chim_lyrics_new(text: *const c_char, female: f64, tune: *const
                 None => g2p().word(w, reduce),
             }
         };
-        let syl: Vec<SylPlan> = lyrics_to_syllables(&text, &words)
+        let syl: Vec<SylPlan> = sung_lyrics(&text, &words)
             .iter()
-            .filter(|s| s.melisma != Some(true)) // a melisma is a pitch change with the gate held: V/OCT does it
             .map(|s| {
                 let on_raw = plan_on(s, body);
                 let (on_all, dip) = tune_on(on_raw, &tune);
@@ -463,7 +603,7 @@ pub extern "C" fn chim_lyrics_new(text: *const c_char, female: f64, tune: *const
                 let off_raw = plan_off(s, body);
                 let (off, mute_at) = tune_off(strip_pitch(off_raw), &tune);
                 let off_len = off.iter().map(|g| g.end()).fold(0.0, f64::max);
-                SylPlan { on, off, vowel_t0, breath_t0, off_len, mute_at, dip, text: s.text.clone() }
+                SylPlan { on, off, vowel_t0, breath_t0, off_len, mute_at, dip, text: s.syl.text.clone() }
             })
             .collect();
         if syl.is_empty() { std::ptr::null_mut() } else { Box::into_raw(Box::new(ChimLyrics { syl })) }
@@ -1672,6 +1812,144 @@ mod tests {
             chim_render(voice, out.as_mut_ptr(), 4800);
             assert_eq!(chim_is_dead(voice), 0);
             chim_free(voice);
+        }
+    }
+}
+
+#[cfg(test)]
+mod ipa_test {
+    use super::*;
+    use std::ffi::CString;
+
+    fn lyr(text: &str, female: f64) -> *mut ChimLyrics {
+        let c = CString::new(text).unwrap();
+        chim_lyrics_new(c.as_ptr(), female, std::ptr::null())
+    }
+
+    fn texts(text: &str) -> String {
+        let l = lyr(text, 0.0);
+        let out = if l.is_null() { String::new() } else { unsafe { &*l }.syl.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ") };
+        chim_lyrics_free(l);
+        out
+    }
+
+    /// The same sounds typed as a word and as IPA give the same plan, for both bodies.
+    #[test]
+    fn ipa_gives_the_plan_of_the_word() {
+        for (word, ipa) in [("la", "[lɑ]"), ("star", "[stɑɹ]"), ("sing", "/sɪŋ/"), ("go", "[ˈgoʊ]"), ("hel-lo world", "[hɛl.loʊ wɝld]"), ("ti-ger", "/ti dʒɚ/")] {
+            for female in [0.0, 1.0] {
+                let (a, b) = (lyr(word, female), lyr(ipa, female));
+                assert!(!a.is_null() && !b.is_null(), "{word} {ipa}");
+                let (x, y) = unsafe { (&(*a).syl, &(*b).syl) };
+                assert_eq!(x.len(), y.len(), "{word} {ipa}");
+                for (p, q) in x.iter().zip(y) {
+                    assert_eq!(format!("{:?}", p.on), format!("{:?}", q.on), "{word} {ipa} on");
+                    assert_eq!(format!("{:?}", p.off), format!("{:?}", q.off), "{word} {ipa} off");
+                    assert_eq!((p.vowel_t0, p.breath_t0, p.off_len, p.mute_at, p.dip), (q.vowel_t0, q.breath_t0, q.off_len, q.mute_at, q.dip), "{word} {ipa}");
+                }
+                chim_lyrics_free(a);
+                chim_lyrics_free(b);
+            }
+        }
+    }
+
+    #[test]
+    fn ipa_text_is_split_into_syllables() {
+        for (text, want) in [
+            // words and IPA together; brackets and slashes
+            ("twinkle [twɪŋkəl] /ˈtwɪŋ.kəl/ star", "twin kle [twɪŋ] [kəl] [twɪŋ] [kəl] star"),
+            // two vowels: one syllable; a dot, a length mark or a stress mark: two
+            ("[gəʊ faɪə vɪdi.əʊ kriˈeɪt siːɪŋ]", "[gəʊ] [faɪ] [ə] [vɪ] [di] [əʊ] [kri] [eɪt] [si] [ɪŋ]"),
+            // syllabic consonants, a vowel with no sound of its own, pieces with no vowel
+            ("[bʌtn̩ lɪtl̩ bɜːd ʃ ɑ s.tɑp ʃ]", "[bʌ] [tən] [lɪ] [təl] [bəd] [ʃɑ] [stɑpʃ]"),
+            // consonants between vowels
+            ("[aɲa ɛkstɹə]", "[a] [ɲa] [ɛk] [stɹə]"),
+            // a bracket that is not closed ends at the end of the line
+            ("one [ʃɑ\ntwo] three", "one [ʃɑ] two three"),
+            // a slash in or after a word is not IPA
+            ("and/or either/or 1/2 /a/", "and or ei ther or [a]"),
+            // marks and unknown symbols are not sung
+            ("[t͡ʃaɪ̯ bɔ̃ X9 ʔa]", "[tʃaɪ] [bɔ] [ʔa]"),
+        ] {
+            assert_eq!(texts(text), want, "{text}");
+        }
+    }
+
+    /// Every sound that the IPA reader can give sings with no fault: for both bodies and both
+    /// qualities the voice stays alive, the vowel sounds and the output stays in range.
+    /// (A vowel alone on a long gate has a peak of 0.7 to 1.1 and an RMS of 0.15 to 0.25.)
+    #[test]
+    fn every_ipa_sound_is_stable() {
+        use chimera::phonetics::ipa::known_ipa_symbols;
+        const RATE: f64 = 48000.0;
+        let p = |gate: f64| ChimParams { f0: 196.0, pressure: 8.0, breathiness: 0.2, tension: 0.5, brightness: 0.3, roughness: 0.1, vib_depth: 30.0, vib_rate: 5.5, vowel: 2.0, gate, glide: 0.06, fry: 0.0, velum: -0.15, larynx: 0.0, ventricular: 0.0 };
+        let mut n = 0;
+        for (female, eco) in [(0.0, 1), (1.0, 1), (0.0, 0), (1.0, 0)] {
+            let v = chim_new_eco(RATE, female, 0.0, eco);
+            for sym in known_ipa_symbols() {
+                // a vowel alone and as the end of a diphthong; a consonant before and after [a]
+                let text = if diphthong_parts(sym).is_some() {
+                    format!("[{sym} b{sym}]")
+                } else if ipa_sounds(sym).first().is_some_and(|s| is_vowel(&s.ipa, BodyMix::MALE)) {
+                    format!("[{sym} a{sym}]")
+                } else {
+                    format!("[{sym}a a{sym}]")
+                };
+                let l = lyr(&text, female);
+                assert!(!l.is_null() && chim_lyrics_len(l) == 2, "{text}");
+                chim_set_lyrics(v, 1);
+                let mut out: Vec<f32> = Vec::new();
+                let mut buf = [0f32; 64];
+                let mut run = |gate: f64, seconds: f64, out: &mut Vec<f32>| {
+                    for _ in 0..(seconds * RATE / 64.0) as usize {
+                        chim_set(v, &p(gate));
+                        chim_render(v, buf.as_mut_ptr(), 64);
+                        out.extend_from_slice(&buf);
+                    }
+                };
+                for i in 0..2 {
+                    chim_note_on(v, l, i);
+                    run(1.0, 0.2, &mut out);
+                    chim_note_off(v);
+                    run(0.0, 0.15, &mut out);
+                }
+                let peak = out.iter().fold(0f32, |m, x| m.max(x.abs()));
+                let rms = (out.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / out.len() as f64).sqrt();
+                if std::env::var("PHONA_PRINT_IPA").is_ok() {
+                    println!("{text:14} female {female} eco {eco}: peak {peak:.3} rms {rms:.4}");
+                }
+                assert!(chim_is_dead(v) == 0, "{text} female {female} eco {eco}: the voice stopped");
+                assert!(out.iter().all(|x| x.is_finite()) && peak <= 2.0, "{text} female {female} eco {eco}: peak {peak}");
+                assert!(rms > 0.03, "{text} female {female} eco {eco}: too quiet, rms {rms}");
+                chim_set_lyrics(v, 0);
+                chim_lyrics_free(l);
+                n += 1;
+            }
+            chim_free(v);
+        }
+        assert!(n >= 400, "{n} cases");
+    }
+
+    /// Two vowels typed with nothing between them are one note: it holds the first, and the
+    /// note-off plan moves to the second (as for the diphthongs that the engine knows).
+    #[test]
+    fn two_vowels_are_a_diphthong() {
+        let labels = |gs: &[Gesture]| gs.iter().map(|g| g.label_str().to_string()).collect::<Vec<_>>();
+        for (text, held, end) in [("[gəʊ]", "ə", "ʊ"), ("[gaɪ]", "a", "ɪ"), ("[hɪə]", "ɪ", "ə")] {
+            let l = lyr(text, 0.0);
+            assert!(!l.is_null() && chim_lyrics_len(l) == 1, "{text}");
+            let s = unsafe { &(&(*l).syl)[0] };
+            assert!(labels(&s.on).iter().any(|x| x == held) && !labels(&s.on).iter().any(|x| x == end), "{text} on {:?}", labels(&s.on));
+            assert!(labels(&s.off).iter().any(|x| x == end), "{text} off {:?}", labels(&s.off));
+            chim_lyrics_free(l);
+        }
+    }
+
+    /// Text with no syllable gives no lyrics, and nothing panics on a part that is not complete.
+    #[test]
+    fn ipa_with_no_vowel_is_empty() {
+        for text in ["[", "]", "[]", "/", "//", "[ʃ]", "[ ˈ ː . - ]", "/ʃ", "[\n", "[\u{329}]"] {
+            assert!(lyr(text, 0.0).is_null(), "{text:?}");
         }
     }
 }

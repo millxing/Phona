@@ -63,6 +63,7 @@ by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plu
   - [Inputs and output](#inputs-and-output)
   - [Right-click menu](#right-click-menu)
 - [Sing words](#sing-words)
+- [Sing phonemes (IPA)](#sing-phonemes-ipa)
 - [Polyphony](#polyphony)
 - [Talk box](#talk-box)
 - [Beatbox](#beatbox)
@@ -83,6 +84,7 @@ by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plu
 - **A voice made from physics.** Air pressure from the lungs moves two vocal folds. The sound goes
   through a tube with the shape of a throat, a mouth and a nose. You control the body, not a filter.
 - **Words.** Type English text. Each gate sings the next syllable, with its consonants.
+- **Phonemes.** Write the sounds yourself in IPA, for exact pronunciation or for other languages.
 - **Four voices.** Up to 4 voices in one module, with a polyphonic output.
 - **Talk box.** Send any sound into the vocal tract in place of the vocal folds.
 - **Full CV control.** Almost every knob has a CV input with an attenuverter.
@@ -297,8 +299,8 @@ A very short trigger also sings a full, short syllable. RESET goes back to the f
 | Rule | Example |
 |---|---|
 | The dictionary splits a word into syllables. | `twinkle` is 2 syllables. |
-| A hyphen splits a word where you want. Each part is then read as its own word. | `won-der`, `hel-lo`, `ti-ger` |
-| Phona reads a word that is not in the dictionary by spelling rules. If it sounds wrong, write it as it sounds. | |
+| A hyphen splits a word where you want. Each part is then read as its own word. | `won-der`, `hel-lo`, `sing-ing` |
+| Phona reads a word that is not in the dictionary by spelling rules. If it sounds wrong, write it as it sounds, or write its phonemes. | `[taɪ.gɚ]` |
 | Capital letters make no difference. | `Star` = `star` |
 | The punctuation `. , ; : ! ?` ends a phrase. It is not sung. | `star, how I` |
 | Numbers and other symbols are ignored. Write numbers as words. | `two`, not `2` |
@@ -314,10 +316,87 @@ These singing syllables are built in: `doh` `re` `ray` `mi` `mee` `fa` `fah` `so
 - VOWEL has no effect in lyrics mode. All other controls work, so you can make the singer breathy,
   nasal or rough while it sings words.
 - With an empty text field, Phona is the plain vowel voice again.
-- The language is English (the CMU Pronouncing Dictionary).
+- The language of the words is English (the CMU Pronouncing Dictionary). For exact sounds or for
+  other languages, see [Sing phonemes (IPA)](#sing-phonemes-ipa).
 
 For more than one line of text, and to change lines with a trigger or a CV, use
 [Phona Script](#phona-script).
+
+## Sing phonemes (IPA)
+
+From version 2.7.0, you can write the sounds yourself in the
+[International Phonetic Alphabet](https://en.wikipedia.org/wiki/International_Phonetic_Alphabet) (IPA).
+Put the IPA text in square brackets or between two slashes. Words and IPA can be in the same text:
+
+```
+twinkle [twɪŋ.kəl] little /stɑɹ/
+```
+
+Use IPA in these conditions:
+
+- The dictionary or the spelling rules give the wrong sound.
+- You want the syllables of a word in other places.
+- You want a sound or a word of a language other than English.
+- You want syllables that are not words.
+
+For an English word that the dictionary knows, IPA gives the same sound as the word.
+
+You can copy IPA text from a dictionary or from an IPA keyboard on the web and paste it into the text
+field.
+
+**How to write the text**
+
+| Rule | Example |
+|---|---|
+| Text in `[ ]` or in `/ /` is IPA. The two give the same result. | `[ʃɑ]` = `/ʃɑ/` |
+| A space, a dot or a hyphen starts a new syllable. | `[taɪ.gɚ]` is 2 syllables. |
+| With no dot, Phona splits the syllables. One consonant between two vowels starts the next syllable. | `[lɪtəl]` = `[lɪ.təl]` |
+| Two vowels with nothing between them are one syllable. The note holds the first vowel. When the gate closes, the voice moves to the second vowel. | `[gəʊ]` is 1 syllable. |
+| For two syllables, put a dot between the vowels. | `[vɪ.di.əʊ]` is 3 syllables. |
+| A consonant with the syllabic mark is sung as `ə` and the consonant. | `[bʌtn̩]` = `[bʌ.tən]` |
+| A part with no vowel is sung with the next syllable. | `[ʃ ɑ]` = `[ʃɑ]` |
+| A bracket that is not closed stops at the end of the line or of the phrase. | |
+| A slash is IPA only at the start and at the end of a word. | `and/or` is 2 words. |
+
+Each gate sings the next syllable, as with words. The VOWEL plate, Phona View and Phona Scope show an
+IPA syllable in brackets.
+
+**Common English sounds**
+
+| IPA | As in | IPA | As in | IPA | As in |
+|---|---|---|---|---|---|
+| `ɑ` | f**a**ther | `ə` | **a**bout | `ʃ` | **sh**e |
+| `æ` | c**a**t | `ɝ` | b**ir**d | `ʒ` | vi**si**on |
+| `ʌ` | c**u**p | `ɚ` | butt**er** | `tʃ` | **ch**in |
+| `ɛ` | b**e**d | `aɪ` | m**y** | `dʒ` | **j**am |
+| `ɪ` | s**i**t | `aʊ` | n**ow** | `θ` | **th**in |
+| `i` | s**ee** | `eɪ` | d**ay** | `ð` | **th**is |
+| `ɔ` | l**aw** | `oʊ` | g**o** | `ŋ` | si**ng** |
+| `ʊ` | b**oo**k | `ɔɪ` | b**oy** | `ɹ` | **r**ed |
+| `u` | t**oo** | | | `j` | **y**es |
+
+The letters `b d f g h k l m n p s t v w z` have their usual English sounds.
+
+**All the sounds**
+
+| Type | Symbols |
+|---|---|
+| Vowels | `a e i o u y æ ø œ ɐ ɑ ɒ ɔ ə ɚ ɛ ɝ ɤ ɨ ɪ ɯ ɿ ʅ ʊ ʌ` |
+| Vowels sung as the nearest vowel | `ɜ ɘ ɵ` as `ə`, `ɞ ɶ` as `œ`, `ʉ` as `u`, `ʏ` as `y` |
+| Consonants | `b c d f g h j k l m n p q r s t v w x z ç ð ħ ŋ ɕ ɖ ɟ ɢ ɣ ɥ ɦ ɫ ɬ ɭ ɮ ɰ ɱ ɲ ɳ ɴ ɸ ɹ ɻ ɽ ɾ ʀ ʁ ʂ ʃ ʈ ʋ ʎ ʐ ʑ ʒ ʔ ʕ ʙ ʝ β θ χ` |
+| Affricates | `ts dz tʃ dʒ pf tɕ dʑ tʂ dʐ` |
+
+**Good to know**
+
+- `r` is a rolled r. The English r is `ɹ`.
+- Phona does not sing a symbol that is not in the table. Capital letters are not IPA symbols.
+- Marks for stress (`ˈ ˌ`) and length (`ː`) do not change the sound. The gate sets the length of a
+  note. But a stress mark or a length mark between two vowels makes two syllables: `[kriˈeɪt]`,
+  `[siːɪŋ]`.
+- Phona reads tie bars (`t͡ʃ`) and ignores other marks, for example the marks for aspiration and for
+  nasal vowels. Use the NASAL control for a nasal sound.
+- The voice was adjusted for the sounds of American English. The other sounds come from the same
+  voice model, with less adjustment.
 
 ## Polyphony
 
@@ -502,6 +581,8 @@ knob on the panel and Rack does not save them. The module saves the settings in 
   The number of a text parameter has no meaning for you. Do not write it.
 - RackMCP accepts a display value of up to 256 characters. For a longer song, use the 8 phrases of
   Phona Script.
+- A text can contain IPA in brackets, for example `one [ʃɑ] two`. See
+  [Sing phonemes (IPA)](#sing-phonemes-ipa).
 - A **command** runs one time when you write 1. It goes back to 0 (Idle) after the next update of the
   Rack window.
 - RackMCP Undo puts back the settings and texts of the last transaction. It cannot put back text that a
@@ -548,7 +629,7 @@ the Rack version, the sample rate and the Phona version.
 
 ## Known limits
 
-- English only.
+- The dictionary is English only. For other languages, write the sounds in IPA.
 - In lyrics mode, the vowel comes after the first consonants. Phona cannot know the next gate before
   it arrives, so it cannot start consonants early.
 - Some consonants are hard to tell apart, for example "pie" and "bye".
