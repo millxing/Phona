@@ -112,10 +112,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         working-directory: rack-plugin
-        run: |
-          make -j4 dist
-          objdump -p dist/Spunoza/plugin.dll | sed -n '/The Import Tables/,/The Export Tables/p' | tr -d '\r' |
-            awk '/DLL Name:/ { d = $3; next } /^\t? *[0-9a-f]+ +[0-9]+ +/ && d != "libRack.dll" { print d, $NF }'
+        run: make -j4 dist
+
+      - name: Check that Windows 7 has the imported functions
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        working-directory: rack-plugin
+        run: sh tests/win7.sh
 
       # VCV: Linux plugins must need at most glibc 2.23 and libstdc++ 5.4.0. Ubuntu 16.04 has exactly
       # glibc 2.23 and gcc 5.4. Only the build runs in it: GitHub's own steps need a newer system.
