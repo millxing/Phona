@@ -5,9 +5,17 @@ RUST_DIR := rust
 # Platform (ARCH_MAC / ARCH_WIN / ARCH_LIN, ARCH_X64 / ARCH_ARM64). plugin.mk includes it again; that is harmless.
 include $(RACK_DIR)/arch.mk
 
-# Rack for Windows is built with MinGW, so the Rust library must use the GNU target, not the default MSVC one.
+# Rack for Windows is built with MinGW, so the Rust library must use a GNU target, not the default MSVC one.
+# Rack runs on Windows 7 and newer, but Rust's usual target (x86_64-pc-windows-gnu) needs Windows 10: its
+# standard library imports functions that Windows 7 does not have, and then the plugin does not load (error 127).
+# The win7 target has replacements for them. It also runs on Windows 10 and 11.
 ifdef ARCH_WIN
-	RUST_TARGET ?= x86_64-pc-windows-gnu
+	RUST_TARGET ?= x86_64-win7-windows-gnu
+endif
+# Rust has no ready-made standard library for the win7 target, so cargo builds it from source (needs
+# `rustup component add rust-src`). build-std is an unstable cargo option; RUSTC_BOOTSTRAP=1 allows it in stable Rust.
+ifneq (,$(findstring -win7-,$(RUST_TARGET)))
+	CARGO_ENV := RUSTC_BOOTSTRAP=1 CARGO_UNSTABLE_BUILD_STD=std,panic_unwind
 endif
 ifdef RUST_TARGET
 	RUST_LIB := $(RUST_DIR)/target/$(RUST_TARGET)/release/libchimera_rack.a
@@ -33,7 +41,7 @@ ifdef ARCH_LIN
 	LDFLAGS += -lpthread -ldl -lm
 endif
 ifdef ARCH_WIN
-	LDFLAGS += -lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -lsynchronization
+	LDFLAGS += -lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -ladvapi32
 	# Put libgcc and winpthread inside plugin.dll. Otherwise it needs MinGW DLLs from Rack's folder, which can be
 	# older than the compiler's (for example, without nanosleep64), and then the plugin does not load.
 	LDFLAGS += -static-libgcc -Wl,-Bstatic -lstdc++ -lpthread -Wl,-Bdynamic
@@ -55,7 +63,7 @@ $(RUST_LIB): FORCE
 # The path remap keeps the build machine's folder names (user name) out of the shared binary.
 	cd $(RUST_DIR) && MACOSX_DEPLOYMENT_TARGET=$(RUST_MACOS_MIN) \
 		RUSTFLAGS="--remap-path-prefix=$(abspath ..)=. --remap-path-prefix=$(HOME)=~ $(RUST_CPU)" \
-		cargo build --release $(CARGO_TARGET)
+		$(CARGO_ENV) cargo build --release $(CARGO_TARGET)
 
 include $(RACK_DIR)/plugin.mk
 

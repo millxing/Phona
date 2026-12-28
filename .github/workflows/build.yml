@@ -25,7 +25,8 @@ jobs:
         include:
           - platform: win-x64
             os: windows-latest
-            rust_target: x86_64-pc-windows-gnu
+            # Windows 7 and newer, like Rack itself (see rack-plugin/Makefile)
+            rust_target: x86_64-win7-windows-gnu
             container: ''
           - platform: lin-x64
             os: ubuntu-latest
@@ -71,9 +72,24 @@ jobs:
         run: |
           mkdir -p sdk
           curl -fsSL -o sdk/sdk.zip "https://vcvrack.com/downloads/Rack-SDK-${RACK_SDK_VERSION}-${{ matrix.platform }}.zip"
-          unzip -q sdk/sdk.zip -d sdk
+          # The Windows image has no unzip in Git Bash from version 20261213. 7z is on it.
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x -y -osdk sdk/sdk.zip > /dev/null
+          else
+            unzip -q sdk/sdk.zip -d sdk
+          fi
 
-      - name: Rust
+      # Rust does not test the win7 target itself, so a new Rust version could break it. Keep a version that
+      # works, and change it on purpose. rust-src: the standard library is built from source for this target.
+      - name: Rust (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
+          rustup default 1.99.1
+          rustc --version
+
+      - name: Rust (Linux, Mac)
+        if: runner.os != 'Windows'
         run: |
           rustup update stable --no-self-update
           rustup default stable
@@ -96,7 +112,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         working-directory: rack-plugin
-        run: make -j4 dist
+        run: |
+          make -j4 dist
+          objdump -p dist/Spunoza/plugin.dll | sed -n '/The Import Tables/,/The Export Tables/p' | tr -d '\r' |
+            awk '/DLL Name:/ { d = $3; next } /^\t? *[0-9a-f]+ +[0-9]+ +/ && d != "libRack.dll" { print d, $NF }'
 
       # VCV: Linux plugins must need at most glibc 2.23 and libstdc++ 5.4.0. Ubuntu 16.04 has exactly
       # glibc 2.23 and gcc 5.4. Only the build runs in it: GitHub's own steps need a newer system.

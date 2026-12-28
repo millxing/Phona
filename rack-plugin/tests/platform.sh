@@ -26,8 +26,8 @@ Linux)
 	;;
 MINGW* | MSYS*)
 	TEST_FLAGS="-D_USE_MATH_DEFINES $GCC_TEST_FLAGS"
-	TEST_LIBS="-lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -lsynchronization -static-libgcc -static-libstdc++ -Wl,-Bstatic -lstdc++ -lpthread -Wl,-Bdynamic"
-	RUST_LIB=rust/target/x86_64-pc-windows-gnu/release/libchimera_rack.a
+	TEST_LIBS="-lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -ladvapi32 -static-libgcc -static-libstdc++ -Wl,-Bstatic -lstdc++ -lpthread -Wl,-Bdynamic"
+	RUST_LIB=rust/target/${RUST_TARGET:-x86_64-win7-windows-gnu}/release/libchimera_rack.a
 	PATH="$(cygpath -u "$RACK_RUN"):$PATH" # a Windows path (D:/...) has a colon that breaks PATH
 	export PATH
 	;;
