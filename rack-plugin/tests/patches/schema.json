@@ -868,6 +868,27 @@
         "min": 0.0,
         "max": 1.0,
         "default": 0.0
+      },
+      {
+        "id": 34,
+        "name": "Menu: Lyric timing",
+        "min": 0.0,
+        "max": 2.0,
+        "default": 0.0
+      },
+      {
+        "id": 35,
+        "name": "Menu: Balance sung vowels",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "id": 36,
+        "name": "Menu: English diction",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
       }
     ],
     "inputs": [

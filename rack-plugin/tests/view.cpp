@@ -408,6 +408,20 @@ int main(int argc, char** argv) {
 		sc2.dataFromJson(j);
 		json_decref(j);
 		assert(sc2.phrase(2) == "red blue green" && sc2.phrase(1).empty() && sc2.want == sc.want.load() && sc2.mask == 5u);
+		// A cue addresses a syllable inside the selected Script phrase.
+		m.timing = Phona::SCORE;
+		gate.setChannels(2);
+		gate.setVoltage(10.f, 1);
+		gate.setVoltage(-1.002f, 0); tickS(512);
+		assert(m.sylShown == 1);
+		gate.setVoltage(0.f, 0); tickS(256);
+		trig(PhonaScript::NEXT_INPUT);
+		gate.setVoltage(-1.002f, 0); tickS(512);
+		assert(m.sylShown == 4 && sc.current == 2);
+		gate.setVoltage(0.f, 0); gate.setChannels(1);
+		m.timing = Phona::CLASSIC;
+		tickS(256);
+		trig(PhonaScript::RESET_INPUT);
 		// Beatbox mode: the phrases are beat patterns
 		m.setBeatMode(true);
 		sc.setPhrase(0, "B t");

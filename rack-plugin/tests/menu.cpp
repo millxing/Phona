@@ -50,15 +50,16 @@ int main() {
 	{
 		Phona m;
 		m.model = modelPhona;
-		// The panel parameters keep their numbers. Five menu parameters come after them.
+		// The panel parameters keep their numbers. Six menu parameters come after them.
 		CHECK(Phona::PARAMS_LEN == 29 && Phona::SOURCE_ATT_PARAM == 28);
-		CHECK((int) m.params.size() == Phona::ALL_PARAMS_LEN && Phona::ALL_PARAMS_LEN == 34);
+		CHECK((int) m.params.size() == Phona::ALL_PARAMS_LEN && Phona::ALL_PARAMS_LEN == 37);
 		CHECK(m.paramQuantities[0]->name == "Pitch" && m.paramQuantities[28]->name == "Source CV amount");
 		CHECK(m.paramQuantities[Phona::MENU_VOICES_PARAM]->name == "Menu: Polyphony (max voices)" && Phona::MENU_VOICES_PARAM == 29);
 		CHECK(m.paramQuantities[Phona::MENU_QUALITY_PARAM]->name == "Menu: Quality" && Phona::MENU_QUALITY_PARAM == 30);
 		CHECK(m.paramQuantities[Phona::MENU_MODE_PARAM]->name == "Menu: Text mode" && Phona::MENU_MODE_PARAM == 31);
 		CHECK(m.paramQuantities[Phona::MENU_TEXT_PARAM]->name == "Menu: Text (lyrics, or a beatbox pattern)" && Phona::MENU_TEXT_PARAM == 32);
 		CHECK(m.paramQuantities[Phona::MENU_CLEAR_PARAM]->name == "Action: Clear text" && Phona::MENU_CLEAR_PARAM == 33);
+		CHECK(m.paramQuantities[Phona::MENU_TIMING_PARAM]->name == "Menu: Lyric timing" && Phona::MENU_TIMING_PARAM == 34);
 		// The defaults: 1 voice, Eco, Lyrics, no text.
 		Param& voices = m.params[Phona::MENU_VOICES_PARAM];
 		Param& quality = m.params[Phona::MENU_QUALITY_PARAM];
@@ -70,6 +71,7 @@ int main() {
 		CHECK(m.paramQuantities[Phona::MENU_VOICES_PARAM]->minValue == 1.f && m.paramQuantities[Phona::MENU_VOICES_PARAM]->maxValue == 4.f);
 		CHECK(m.paramQuantities[Phona::MENU_QUALITY_PARAM]->getDisplayValueString() == "Eco");
 		CHECK(m.paramQuantities[Phona::MENU_MODE_PARAM]->getDisplayValueString() == "Lyrics");
+		CHECK(m.paramQuantities[Phona::MENU_TIMING_PARAM]->getDisplayValueString() == "Classic");
 		for (int i = Phona::PARAMS_LEN; i < Phona::ALL_PARAMS_LEN; i++)
 			CHECK(!m.paramQuantities[i]->randomizeEnabled);
 
@@ -170,6 +172,46 @@ int main() {
 		CHECK(dump(j) == dump(k));
 		json_decref(j);
 		json_decref(k);
+		// Opt in, save, reload, then load a 2.7.0 patch over Connected.
+		json_t* classic = b.toJson();
+		CHECK(!json_object_get(json_object_get(classic, "data"), "connected"));
+		b.params[Phona::MENU_TIMING_PARAM].setValue(1.f);
+		json_t* connected = b.toJson();
+		CHECK(b.timing.load() == Phona::CONNECTED && json_is_true(json_object_get(json_object_get(connected, "data"), "connected")));
+		m.fromJson(connected);
+		m.stepMenus(nullptr);
+		CHECK(m.timing.load() == Phona::CONNECTED && m.paramQuantities[Phona::MENU_TIMING_PARAM]->getDisplayValueString() == "Connected");
+		CHECK(Phona::MENU_BALANCE_PARAM == 35 && Phona::MENU_DICTION_PARAM == 36);
+		CHECK(!b.vowelBalance && !b.englishDiction);
+		b.params[Phona::MENU_BALANCE_PARAM].setValue(1.f);
+		b.params[Phona::MENU_DICTION_PARAM].setValue(1.f);
+		b.params[Phona::MENU_TIMING_PARAM].setValue(2.f);
+		json_t* score = b.toJson();
+		CHECK(json_is_true(json_object_get(json_object_get(score, "data"), "scoreTiming")));
+		CHECK(!json_object_get(json_object_get(score, "data"), "connected"));
+		m.fromJson(score);
+		m.stepMenus(nullptr);
+		CHECK(m.timing.load() == Phona::SCORE && m.paramQuantities[Phona::MENU_TIMING_PARAM]->getDisplayValueString() == "Score");
+		CHECK(m.vowelBalance && m.englishDiction);
+		json_decref(score);
+		m.fromJson(classic);
+		m.stepMenus(nullptr);
+		CHECK(m.timing.load() == Phona::CLASSIC && m.params[Phona::MENU_TIMING_PARAM].getValue() == 0.f);
+		CHECK(!m.vowelBalance && !m.englishDiction);
+		auto map = Phona::makeLyricMap("quiet read [kloʊs] twinklz");
+		CHECK(map.gates == 5 && map.rows.size() == 5 && map.checks == 2);
+		CHECK(map.rows[0].find("quiet 1/2") != std::string::npos);
+		CHECK(map.rows[2].find("also") != std::string::npos);
+		CHECK(map.rows[3].find("IPA") != std::string::npos);
+		CHECK(map.rows[4].find("check spelling") != std::string::npos);
+		int starts[PhonaScript::SLOTS] = {0, 1}, lengths[PhonaScript::SLOTS] = {1, 2};
+		auto scriptMap = Phona::makeLyricMap("see quiet", starts, lengths);
+		CHECK(scriptMap.rows[1].find("Phrase 2 / 1") == 0);
+		b.timing = Phona::CLASSIC;
+		b.stepMenus(nullptr);
+		CHECK(b.params[Phona::MENU_TIMING_PARAM].getValue() == 0.f);
+		json_decref(classic);
+		json_decref(connected);
 		// IPA text (UTF-8, 2 bytes for each symbol) goes through the text parameter and the patch data.
 		const std::string ipa = "one [\xCA\x83\xC9\x91] /tw\xC9\xAA\xC5\x8B.k\xC9\x99l/"; // one [ʃɑ] /twɪŋ.kəl/
 		setDisplay(b, Phona::MENU_TEXT_PARAM, ipa);

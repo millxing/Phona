@@ -25,6 +25,10 @@ use std::ffi::{c_char, CStr};
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
+mod diction;
+mod pronunciation;
+pub use pronunciation::pronunciation;
+use diction::{Nucleus, Singing, VowelEnvelope};
 
 /// Vowel morph order along the VOWEL control (0..=4).
 const VOWELS: [&str; 5] = ["i", "e", "ɑ", "o", "u"];
@@ -49,6 +53,7 @@ pub struct ChimVoice {
     leveling: bool,
     gain_target: f32,
     gain_coef: f32,
+    vowel_envelope: VowelEnvelope,
     gain: f32,
     /// External input share 0..1 (0 = the folds only, 1 = the external sound only), see `chim_set_ext`.
     ext_mix: f64,
@@ -70,15 +75,19 @@ pub struct ChimVoice {
     viscous_base: f64,
     lyr_on: bool,
     lyr: *const ChimLyrics,
-    lyr_held: Option<usize>,
+    lyr_held: Option<HeldSyllable>,
+    /// Last real gate edge for this lane, never the delayed start of a scheduled gesture.
+    lyr_last_on: Option<f64>,
     /// the gate closed before the vowel had sounded: the note-off waits until `lyr_vowel_ready`
     lyr_pending_off: bool,
     lyr_vowel_ready: f64,
     /// voice-clock time at which the last syllable's coda ends (the next onset waits for it)
     lyr_tail_end: f64,
+    /// End of the useful word ending, excluding the optional breath out.
+    lyr_join_end: f64,
     /// voice-clock time at which the held syllable's gestures start (the breath waits for it)
     lyr_start: f64,
-    /// voice-clock times between which the gate is lower (see `SylPlan::dip`)
+    /// voice-clock times between which the gate is lower (see `Articulation::dip`)
     lyr_dip: (f64, f64),
     /// output fade at the end of a coda: muted from `lyr_mute_at` until `lyr_unmute_at` (engine clock)
     lyr_mute_at: f64,
@@ -208,11 +217,12 @@ fn read_tune(t: *const f64) -> [f64; TUNE_N] {
 
 /// Tag of the open-ended gestures of the syllable in progress.
 const LYR_TAG: f64 = 1.0;
+const EXHALE_TAG: f64 = 2.0;
 /// One syllable, planned ahead (planning allocates): the gestures to add at its note-on (onset
 /// consonants, then the vowel held open-ended) and at its note-off (diphthong glide, coda).
 /// Times are relative to the moment of scheduling. The pitch and vibrato channels are removed, so
 /// the pitch stays with the module's own controls.
-struct SylPlan {
+struct Articulation {
     on: Vec<Gesture>,
     off: Vec<Gesture>,
     /// when the vowel begins, after the note-on (s)
@@ -221,11 +231,24 @@ struct SylPlan {
     breath_t0: f64,
     /// how long the note-off gestures take (s)
     off_len: f64,
+    join_len: f64,
     /// when the output fades out, after the note-off (see `coda_end`)
     mute_at: Option<f64>,
     /// while a first p/t/k is closed, after the note-on (s): the breath is lower (ONSET BREATH)
     dip: Option<(f64, f64)>,
+}
+
+struct SylPlan {
+    nucleus: Nucleus,
     text: String,
+    normal: Articulation,
+    compact: Articulation,
+}
+
+struct HeldSyllable {
+    index: usize,
+    compact: bool,
+    scored: bool,
 }
 
 /// Lyrics turned into syllable plans for one body. Built and freed off the audio thread.
@@ -233,15 +256,13 @@ pub struct ChimLyrics {
     syl: Vec<SylPlan>,
 }
 
-fn g2p() -> &'static EnglishG2P {
-    static G: OnceLock<EnglishG2P> = OnceLock::new();
+fn dictionary() -> &'static pronunciation::Dictionary {
+    static G: OnceLock<pronunciation::Dictionary> = OnceLock::new();
     G.get_or_init(|| {
         let mut text = String::new();
         let gz: &[u8] = include_bytes!("../../../engine/public/data/cmudict.txt.gz");
         let _ = flate2::read::GzDecoder::new(gz).read_to_string(&mut text);
-        let mut g = EnglishG2P::new();
-        g.load_dict(&text);
-        g
+        pronunciation::Dictionary::new(&text)
     })
 }
 
@@ -387,16 +408,35 @@ fn bare(segs: &[Segment], body: BodyMix) -> Vec<Segment> {
 
 /// The note-on plan: the onset consonants at their spoken length (the engine's live planner
 /// makes them 0.7 times as long), then the vowel, held open-ended.
-fn plan_on(s: &Sung, body: BodyMix) -> Vec<Gesture> {
+fn plan_on(s: &Sung, body: BodyMix, diction: bool) -> Vec<Gesture> {
     let mut segs = bare(&s.syl.onset, body);
+    // A backed L gives the tongue a distinct position between S and the
+    // vowel. Use the existing phone. Do not change the user's explicit IPA.
+    let sl = diction && matches!(segs.as_slice(), [a, b] if a.ipa == "s" && b.ipa == "l");
+    let explicit = s.syl.text.starts_with('[');
+    if sl && !explicit {
+        segs[1].ipa = "ɫ".into();
+    }
     segs.push(Segment { ipa: s.vowels().0, dur: Some(30.0), f0: Some(220.0), stress: Some(1), ..Default::default() });
-    plan_utterance(&segs, &PlanOptions { body, t0: ON_T0, f0: Some(220.0), intonation: Some(Intonation::Flat), open_end: Some(true), ..Default::default() }).gestures
+    let mut on = plan_utterance(&segs, &PlanOptions { body, t0: ON_T0, f0: Some(220.0), intonation: Some(Intonation::Flat), open_end: Some(true), ..Default::default() }).gestures;
+    // Keep the previous voiced interval for literal [sl] and /sl/.
+    if sl && explicit {
+        for g in &mut on {
+            match g.label_str() {
+                "s" => g.t1 -= 0.014,
+                "voiceless" => g.t1 -= 0.020,
+                "l" => g.t0 -= 0.014,
+                _ => {}
+            }
+        }
+    }
+    on
 }
 
 /// The note-off plan: the diphthong's glide and the coda at its spoken length.
-fn plan_off(s: &Sung, body: BodyMix) -> Vec<Gesture> {
+fn plan_off(s: &Sung, body: BodyMix, steady_o: bool) -> Vec<Gesture> {
     let mut segs: Vec<Segment> = Vec::new();
-    if let Some(b) = s.vowels().1 {
+    if let Some(b) = s.vowels().1.filter(|_| !steady_o) {
         segs.push(Segment { ipa: b, dur: Some(0.07), stress: Some(1), f0: Some(220.0), ..Default::default() });
     }
     segs.extend(bare(&s.syl.coda, body));
@@ -571,12 +611,109 @@ fn sung_lyrics(text: &str, words: &impl Fn(&str, bool) -> Vec<Segment>) -> Vec<S
     out
 }
 
+fn articulation(on: Vec<Gesture>, off: Vec<Gesture>, tune: &[f64; TUNE_N]) -> Articulation {
+    let (on_all, dip) = tune_on(on, tune);
+    // The last articulator target starts the held vowel.
+    let vowel_t0 = on_all.iter()
+        .filter(|g| g.targets.iter().any(|(k, _)| matches!(k, ControlKey::Artic(_))))
+        .map(|g| g.t0).fold(0.0, f64::max);
+    let breath_t0 = on_all.iter().filter(|g| g.label_str() == "breath" && g.t1 > 1.0)
+        .map(|g| g.t0).fold(1.0, f64::min);
+    let on = strip_pitch(on_all).into_iter().map(|g| g.tag(LYR_TAG)).collect();
+    let (mut off, mute_at) = tune_off(off, tune);
+    let mut join_len = 0.0_f64;
+    for g in &mut off {
+        if g.label_str() == "exhale" {
+            g.tag = Some(EXHALE_TAG);
+        } else {
+            join_len = join_len.max(g.end());
+        }
+    }
+    let off_len = off.iter().map(|g| g.end()).fold(0.0, f64::max);
+    Articulation { on, off, vowel_t0, breath_t0, off_len, join_len, mute_at, dip }
+}
+
+// Use the same pronunciation and syllabification in the module and the score utility.
+fn read_lyrics(text: &str) -> Vec<Sung> {
+    chimera::phonetics::planner::init();
+    sung_lyrics(text, &english_word)
+}
+
+fn english_word(w: &str, reduce: bool) -> Vec<Segment> {
+    match sung_syllable(w) {
+        Some(p) => p.iter().map(|ipa| Segment { ipa: ipa.to_string(), stress: Some(1), ..Default::default() }).collect(),
+        None => dictionary().reader.word(w, reduce),
+    }
+}
+
+#[cfg(test)]
+fn syllable_plan(s: &Sung, body: BodyMix, tune: &[f64; TUNE_N]) -> SylPlan {
+    singing_plan(s, body, tune, Singing::default())
+}
+
+fn singing_plan(s: &Sung, body: BodyMix, tune: &[f64; TUNE_N], options: Singing) -> SylPlan {
+    let nucleus = Nucleus::new(s, options, body.female);
+    let on = plan_on(s, body, options.diction);
+    let steady_o = options.diction && diction::steady_o(s);
+    let mut off = strip_pitch(plan_off(s, body, steady_o));
+    if nucleus.voiced_stop {
+        // Trade closure time for vowel time, retaining the release at the end.
+        scale_times(&mut off, 0.64);
+    }
+    let mut tune = *tune;
+    if nucleus.voiced_stop {
+        // Keep the start of the burst, then remove the trailing aspiration.
+        tune[T_STOP_CUT] = tune[T_STOP_CUT].min(if s.syl.coda[0].ipa == "b" { 34.0 } else { 14.0 });
+    }
+    let mut compact = tune;
+    compact[T_ONSET_LEN] *= 0.75;
+    compact[T_CODA_LEN] *= 0.82;
+    let mut normal = articulation(on.clone(), off.clone(), &tune);
+    let mut compact = articulation(on, off, &compact);
+    // The stronger closure separated coat/goat but could turn geese into
+    // bees. Limit it to a single K/G before the English GOAT vowel.
+    // The extra prevoicing made "gold" sound nasal. Keep its ordinary G.
+    if options.diction && !steady_o && !s.syl.text.starts_with('[') && s.syl.nucleus.ipa == "oʊ"
+        && matches!(s.syl.onset.as_slice(), [c] if matches!(c.ipa.as_str(), "k" | "g"))
+    {
+        diction::velar_stop(&mut normal.on);
+        diction::velar_stop(&mut compact.on);
+    }
+    SylPlan {
+        nucleus,
+        text: s.syl.text.clone(),
+        normal,
+        compact,
+    }
+}
+
+/// Offline score preparation. Times in seconds from a gate to the vowel and
+/// from release to the end of the coda, for normal and compact articulation.
+pub fn score_syllables(text: &str, body: BodyMix) -> Vec<(Syllable, [f64; 4])> {
+    score_syllables_with_diction(text, body, false)
+}
+
+/// Cue lengths must use the same English settings as the singing voice.
+pub fn score_syllables_with_diction(text: &str, body: BodyMix, diction: bool) -> Vec<(Syllable, [f64; 4])> {
+    let options = Singing { balance: false, diction };
+    read_lyrics(text).into_iter().map(|s| {
+        let p = singing_plan(&s, body, &TUNE_DEFAULT, options);
+        (s.syl, [p.normal.vowel_t0, p.normal.join_len, p.compact.vowel_t0, p.compact.join_len])
+    }).collect()
+}
+
 /// Lyrics text → syllable plans. `text` is UTF-8 (NUL-terminated). Words are looked up in the CMU
 /// pronouncing dictionary (letter-to-sound rules for the rest); a typed hyphen splits syllables
 /// ("ti-ger"). Text in square brackets or between slashes is IPA (see `sung_lyrics`).
 /// Allocates: call OFF the audio thread. Returns null on failure or for no syllables.
 #[no_mangle]
 pub extern "C" fn chim_lyrics_new(text: *const c_char, female: f64, tune: *const f64) -> *mut ChimLyrics {
+    chim_lyrics_build(text, female, tune, 0, 0)
+}
+
+/// Worker only. Both switches default off for existing patches.
+#[no_mangle]
+pub extern "C" fn chim_lyrics_build(text: *const c_char, female: f64, tune: *const f64, balance: i32, diction: i32) -> *mut ChimLyrics {
     if text.is_null() {
         return std::ptr::null_mut();
     }
@@ -584,28 +721,8 @@ pub extern "C" fn chim_lyrics_new(text: *const c_char, female: f64, tune: *const
     let r = catch_unwind(|| {
         let text = unsafe { CStr::from_ptr(text) }.to_string_lossy();
         let body = BodyMix::new(fin(female, 0.0, 1.0, 0.0), 0.0);
-        chimera::phonetics::planner::init();
-        let words = |w: &str, reduce: bool| -> Vec<Segment> {
-            match sung_syllable(w) {
-                Some(p) => p.iter().map(|ipa| Segment { ipa: ipa.to_string(), stress: Some(1), ..Default::default() }).collect(),
-                None => g2p().word(w, reduce),
-            }
-        };
-        let syl: Vec<SylPlan> = sung_lyrics(&text, &words)
-            .iter()
-            .map(|s| {
-                let on_raw = plan_on(s, body);
-                let (on_all, dip) = tune_on(on_raw, &tune);
-                // the vowel is the open-ended gesture group: it starts where the last gesture starts
-                let vowel_t0 = on_all.iter().filter(|g| g.targets.iter().any(|(k, _)| matches!(k, ControlKey::Artic(_)))).map(|g| g.t0).fold(0.0, f64::max);
-                let breath_t0 = on_all.iter().filter(|g| g.label_str() == "breath" && g.t1 > 1.0).map(|g| g.t0).fold(f64::INFINITY, f64::min).min(1.0);
-                let on: Vec<Gesture> = strip_pitch(on_all).into_iter().map(|g| g.tag(LYR_TAG)).collect();
-                let off_raw = plan_off(s, body);
-                let (off, mute_at) = tune_off(strip_pitch(off_raw), &tune);
-                let off_len = off.iter().map(|g| g.end()).fold(0.0, f64::max);
-                SylPlan { on, off, vowel_t0, breath_t0, off_len, mute_at, dip, text: s.syl.text.clone() }
-            })
-            .collect();
+        let options = Singing { balance: balance != 0, diction: diction != 0 };
+        let syl: Vec<_> = read_lyrics(&text).iter().map(|s| singing_plan(s, body, &tune, options)).collect();
         if syl.is_empty() { std::ptr::null_mut() } else { Box::into_raw(Box::new(ChimLyrics { syl })) }
     });
     r.unwrap_or(std::ptr::null_mut())
@@ -655,10 +772,15 @@ pub extern "C" fn chim_set_lyrics(v: *mut ChimVoice, on: i32) {
     }
     let v = unsafe { &mut *v };
     v.lyr_on = on != 0;
+    v.vowel_envelope.nucleus = Nucleus::default();
+    v.vowel_envelope.gain = 1.0;
+    v.vowel_envelope.close();
     v.lyr = std::ptr::null();
     v.lyr_held = None;
+    v.lyr_last_on = None;
     v.lyr_pending_off = false;
     v.lyr_tail_end = 0.0;
+    v.lyr_join_end = 0.0;
     v.lyr_mute_at = f64::INFINITY;
     v.lyr_unmute_at = f64::INFINITY;
     // Consonant bursts are 3 to 4 times the level of a vowel: with lyrics the engine's own
@@ -1030,16 +1152,28 @@ pub extern "C" fn chim_lyrics_idle(v: *const ChimVoice) -> i32 {
 
 impl ChimVoice {
     /// The held syllable ends: its vowel is released and its glide and coda are sung.
-    fn lyr_off(&mut self) {
+    fn lyr_off(&mut self, grace: f64) {
         self.lyr_pending_off = false;
-        let Some(i) = self.lyr_held.take() else { return };
-        self.engine.release(LYR_TAG);
+        let Some(held) = self.lyr_held.take() else { return };
+        let now = self.engine.clock();
+        self.vowel_envelope.close();
+        let extra = if self.vowel_envelope.nucleus.voiced_stop {
+            let cap = if held.compact { 0.026 } else { 0.050 };
+            ((now - self.vowel_envelope.start) * 0.22).clamp(0.0, cap)
+        } else { 0.0 };
+        let grace = grace.max(extra);
+        self.engine.release_at(LYR_TAG, now + grace);
         if self.lyr.is_null() {
             return;
         }
-        let Some(s) = (unsafe { &*self.lyr }).syl.get(i) else { return };
-        let at = self.engine.schedule(&s.off, 0.0, false);
+        let Some(s) = (unsafe { &*self.lyr }).syl.get(held.index) else { return };
+        // A brief trigger alone says nothing about the tempo. Shorten only in a
+        // fast run, and use the full ending if the player holds this note.
+        let quick = held.compact && (held.scored || self.lyr_last_on.is_some_and(|t| now - t < COMPACT_INTERVAL));
+        let s = if quick { &s.compact } else { &s.normal };
+        let at = self.engine.schedule(&s.off, grace, false);
         self.lyr_tail_end = at + s.off_len;
+        self.lyr_join_end = at + s.join_len;
         self.lyr_mute_at = s.mute_at.map_or(f64::INFINITY, |t| at + t);
         self.lyr_unmute_at = f64::INFINITY;
     }
@@ -1049,6 +1183,34 @@ impl ChimVoice {
 /// sounding). `l` must stay alive until `chim_set_lyrics(v, 0)`. Real-time safe.
 #[no_mangle]
 pub extern "C" fn chim_note_on(v: *mut ChimVoice, l: *const ChimLyrics, i: usize) {
+    chim_note_on_timed(v, l, i, 0);
+}
+
+// At roughly three syllables per second and above, use shorter consonants.
+// This is a live estimate from the last interval, with no knowledge of future gates.
+const COMPACT_INTERVAL: f64 = 0.310;
+
+fn connected_delay(remaining: f64, interval: f64, vowel_t0: f64, minimum: f64) -> f64 {
+    // The Rack trials favored a full join at 500 ms and 30% of it at 375 ms.
+    // Bound each wait by the available space on this note. Never carry a backlog.
+    let share = (0.30 + 0.70 * (interval - 0.375) / 0.125).clamp(0.30, 1.0);
+    (remaining * share).min((interval - vowel_t0 - minimum.min(0.050)).max(0.0))
+}
+
+/// Connected only interrupts the exhale when a new syllable actually arrives.
+#[no_mangle]
+pub extern "C" fn chim_note_on_timed(v: *mut ChimVoice, l: *const ChimLyrics, i: usize, connected: i32) {
+    start_syllable(v, l, i, connected != 0, None);
+}
+
+/// Written cues already allow for the previous coda. Avoid a second wait
+/// and do not infer the tempo from intentionally uneven cue spacing.
+#[no_mangle]
+pub extern "C" fn chim_note_on_score(v: *mut ChimVoice, l: *const ChimLyrics, i: usize, compact: i32) {
+    start_syllable(v, l, i, true, Some(compact != 0));
+}
+
+fn start_syllable(v: *mut ChimVoice, l: *const ChimLyrics, i: usize, connected: bool, score: Option<bool>) {
     if v.is_null() || l.is_null() {
         return;
     }
@@ -1057,16 +1219,44 @@ pub extern "C" fn chim_note_on(v: *mut ChimVoice, l: *const ChimLyrics, i: usize
         return;
     }
     let r = catch_unwind(AssertUnwindSafe(|| {
-        v.lyr_off();
+        let now = v.engine.clock();
+        let interval = v.lyr_last_on.map_or(f64::INFINITY, |t| now - t);
+        let mut minimum = v.tune[T_MIN_VOWEL].clamp(0.0, 1000.0) * 0.001;
+        if score.is_some() { minimum = minimum.min(0.050); }
+        // An early retrigger can still be inside the protected vowel. Release it
+        // a little later, during the next onset's preparation, without queuing a note
+        // or keeping any pointer to the old lyrics after this call.
+        let grace = if connected && v.lyr_held.is_some() {
+            (v.lyr_vowel_ready - now).clamp(0.0, 0.040)
+        } else {
+            0.0
+        };
+        v.lyr_off(grace);
+        v.lyr_last_on = connected.then_some(now);
         v.lyr = l;
-        let Some(s) = (unsafe { &*l }).syl.get(i) else { return };
-        let lead = (v.lyr_tail_end - v.engine.clock()).max(0.0) * v.tune[T_NEXT_WAIT].clamp(0.0, 3.0);
+        let Some(plan) = (unsafe { &*l }).syl.get(i) else { return };
+        let wait = v.tune[T_NEXT_WAIT].clamp(0.0, 3.0);
+        let compact = score.unwrap_or(connected && (interval < COMPACT_INTERVAL || plan.normal.vowel_t0 + minimum > interval));
+        let s = if compact { &plan.compact } else { &plan.normal };
+        let lead = if connected {
+            if v.lyr_tail_end > now {
+                // lyr_off may have just scheduled this breath. Release removes a future
+                // gesture or fades an active one. The closing consonants stay intact.
+                v.engine.release(EXHALE_TAG);
+            }
+            let remaining = (v.lyr_join_end - now).max(0.0) * wait;
+            if score.is_some() { 0.0 } else { connected_delay(remaining, interval, s.vowel_t0, minimum) }
+        } else {
+            (v.lyr_tail_end - now).max(0.0) * wait
+        };
         let at = v.engine.schedule(&s.on, lead, false);
-        v.lyr_held = Some(i);
+        v.lyr_held = Some(HeldSyllable { index: i, compact, scored: score.is_some() });
         v.lyr_unmute_at = at;
         v.lyr_start = at + s.breath_t0;
         v.lyr_dip = s.dip.map_or((0.0, 0.0), |(a, b)| (at + a, at + b));
-        v.lyr_vowel_ready = at + s.vowel_t0 + v.tune[T_MIN_VOWEL].clamp(0.0, 1000.0) * 0.001;
+        v.vowel_envelope.nucleus = plan.nucleus;
+        v.vowel_envelope.start = at + s.vowel_t0;
+        v.lyr_vowel_ready = at + s.vowel_t0 + minimum;
     }));
     if r.is_err() {
         v.dead = true;
@@ -1085,7 +1275,7 @@ pub extern "C" fn chim_note_off(v: *mut ChimVoice) {
     }
     if v.engine.clock() < v.lyr_vowel_ready {
         v.lyr_pending_off = true;
-    } else if catch_unwind(AssertUnwindSafe(|| v.lyr_off())).is_err() {
+    } else if catch_unwind(AssertUnwindSafe(|| v.lyr_off(0.0))).is_err() {
         v.dead = true;
     }
 }
@@ -1363,7 +1553,7 @@ pub extern "C" fn chim_new_eco(sample_rate: f64, female: f64, child: f64, eco: i
         // the View's telemetry: the first fill sizes its buffers (allocates), later ones reuse them
         let mut vis_tele = chimera::voice::human_voice::VoiceTelemetry::default();
         engine.voice_mut().telemetry(&mut vis_tele);
-        Box::into_raw(Box::new(ChimVoice { engine, vowels, velum_max, noise_base, female, fs, leveling: true, gain_target: 1.0, gain_coef: 1.0, gain: 1.0, ext_mix: 0.0, ext_lp: 0.0, ext_gate_target: 0.0, ext_gate: 0.0, beat_on: false, beat_muted: true, beat_fit: BEAT_FIT, beat_voices, noise_base_all, band_base, viscous_base, lyr_on: false, lyr: std::ptr::null(), lyr_held: None, lyr_pending_off: false, lyr_vowel_ready: 0.0, lyr_tail_end: 0.0, lyr_start: 0.0, lyr_dip: (0.0, 0.0), lyr_mute_at: f64::INFINITY, lyr_unmute_at: f64::INFINITY, lyr_fade: 1.0, hp: [1.0, 0.0, 0.0, 0.0, 0.0], hp_z: [0.0; 2], hp_on: false, tune: TUNE_DEFAULT, lyr_level: 1.0, dbg_neutral: false, dead: false, vis_tele }))
+        Box::into_raw(Box::new(ChimVoice { engine, vowels, velum_max, noise_base, female, fs, leveling: true, gain_target: 1.0, gain_coef: 1.0, gain: 1.0, vowel_envelope: VowelEnvelope::new(fs), ext_mix: 0.0, ext_lp: 0.0, ext_gate_target: 0.0, ext_gate: 0.0, beat_on: false, beat_muted: true, beat_fit: BEAT_FIT, beat_voices, noise_base_all, band_base, viscous_base, lyr_on: false, lyr: std::ptr::null(), lyr_held: None, lyr_last_on: None, lyr_pending_off: false, lyr_vowel_ready: 0.0, lyr_tail_end: 0.0, lyr_join_end: 0.0, lyr_start: 0.0, lyr_dip: (0.0, 0.0), lyr_mute_at: f64::INFINITY, lyr_unmute_at: f64::INFINITY, lyr_fade: 1.0, hp: [1.0, 0.0, 0.0, 0.0, 0.0], hp_z: [0.0; 2], hp_on: false, tune: TUNE_DEFAULT, lyr_level: 1.0, dbg_neutral: false, dead: false, vis_tele }))
     });
     r.unwrap_or(std::ptr::null_mut())
 }
@@ -1393,9 +1583,10 @@ pub extern "C" fn chim_set(v: *mut ChimVoice, p: *const ChimParams) {
         let (press_k, noise_k) = breath_comp(breathiness, v.female);
         let f0 = fin(p.f0, 30.0, 1500.0, 110.0);
         let (fry, fry_pull) = fry_map(f0, fin(p.fry, 0.0, 1.0, 0.0));
+        let effort = v.vowel_envelope.set(v.engine.clock(), f0, v.female, v.lyr_held.is_some());
         let src = SourcePatch {
             f0: Some(f0),
-            pressure: Some((fin(p.pressure, 0.0, 20.0, 8.0) * press_k).min(20.0) * LUNG_SCALE),
+            pressure: Some((fin(p.pressure, 0.0, 20.0, 8.0) * effort * press_k).min(20.0) * LUNG_SCALE),
             breathiness: Some(breathiness),
             tension: Some(fin(p.tension, -0.5, 1.5, 0.5)),
             brightness: Some(fin(p.brightness, -0.5, 1.5, 0.25)),
@@ -1441,7 +1632,9 @@ pub extern "C" fn chim_set(v: *mut ChimVoice, p: *const ChimParams) {
         v.hp_on = hp_on;
         let first = v.gain_coef >= 1.0;
         v.gain_target = if v.leveling {
-            let (g_fold, g_ext) = (level_gain(rate, v.female, p.vowel), level_gain(EXT_REF_HZ, v.female, p.vowel));
+            // With balance on the dimmed knob must not color the entire phrase.
+            let axis = if v.lyr_on && v.vowel_envelope.nucleus.balance { 2.0 } else { p.vowel };
+            let (g_fold, g_ext) = (level_gain(rate, v.female, axis), level_gain(EXT_REF_HZ, v.female, axis));
             (g_fold.powf(1.0 - v.ext_mix) * g_ext.powf(v.ext_mix)) as f32
         } else {
             1.0
@@ -1498,7 +1691,7 @@ pub extern "C" fn chim_set(v: *mut ChimVoice, p: *const ChimParams) {
             // the breath lasts as long as the syllable does (a short gate still sings its vowel);
             // after the note-off the score's own breath carries the coda
             if v.lyr_pending_off && v.engine.clock() >= v.lyr_vowel_ready {
-                v.lyr_off();
+                v.lyr_off(0.0);
             }
             if gate > 0.0 {
                 v.lyr_level = gate;
@@ -1582,7 +1775,7 @@ pub extern "C" fn chim_render(v: *mut ChimVoice, out: *mut f32, n: usize) {
         for s in buf.iter_mut() {
             v.gain += v.gain_coef * (v.gain_target - v.gain);
             v.lyr_fade += fade_coef * (fade_to - v.lyr_fade);
-            *s = soft_clip(*s * v.gain) * v.lyr_fade;
+            *s = soft_clip(*s * v.gain * v.vowel_envelope.tick()) * v.lyr_fade;
         }
     }
 }
@@ -1817,6 +2010,9 @@ mod tests {
 }
 
 #[cfg(test)]
+mod lyric_timing_tests;
+
+#[cfg(test)]
 mod ipa_test {
     use super::*;
     use std::ffi::CString;
@@ -1842,7 +2038,7 @@ mod ipa_test {
                 assert!(!a.is_null() && !b.is_null(), "{word} {ipa}");
                 let (x, y) = unsafe { (&(*a).syl, &(*b).syl) };
                 assert_eq!(x.len(), y.len(), "{word} {ipa}");
-                for (p, q) in x.iter().zip(y) {
+                for (p, q) in x.iter().zip(y).flat_map(|(p, q)| [(&p.normal, &q.normal), (&p.compact, &q.compact)]) {
                     assert_eq!(format!("{:?}", p.on), format!("{:?}", q.on), "{word} {ipa} on");
                     assert_eq!(format!("{:?}", p.off), format!("{:?}", q.off), "{word} {ipa} off");
                     assert_eq!((p.vowel_t0, p.breath_t0, p.off_len, p.mute_at, p.dip), (q.vowel_t0, q.breath_t0, q.off_len, q.mute_at, q.dip), "{word} {ipa}");
@@ -1938,7 +2134,7 @@ mod ipa_test {
         for (text, held, end) in [("[gəʊ]", "ə", "ʊ"), ("[gaɪ]", "a", "ɪ"), ("[hɪə]", "ɪ", "ə")] {
             let l = lyr(text, 0.0);
             assert!(!l.is_null() && chim_lyrics_len(l) == 1, "{text}");
-            let s = unsafe { &(&(*l).syl)[0] };
+            let s = unsafe { &(&(*l).syl)[0].normal };
             assert!(labels(&s.on).iter().any(|x| x == held) && !labels(&s.on).iter().any(|x| x == end), "{text} on {:?}", labels(&s.on));
             assert!(labels(&s.off).iter().any(|x| x == end), "{text} off {:?}", labels(&s.off));
             chim_lyrics_free(l);
@@ -2065,34 +2261,43 @@ mod alloc_test {
             ARMED.store(false, Ordering::Relaxed);
             assert_eq!(COUNT.load(Ordering::Relaxed), 0, "audio path allocated (female={female})");
             // lyrics mode: the syllables are planned ahead, singing them must not allocate
-            let text = std::ffi::CString::new("twinkle strengths, I wonder").unwrap();
-            let l = chim_lyrics_new(text.as_ptr(), female, std::ptr::null());
-            let n = chim_lyrics_len(l);
-            assert_eq!(n, 6, "syllables");
-            let mut peak = 0f32;
-            COUNT.store(0, Ordering::Relaxed);
-            ARMED.store(true, Ordering::Relaxed);
-            chim_set_lyrics(v, 1);
-            for k in 0..144000usize {
-                let on = (k / 6000) % 2 == 0 || k % 24000 == 6000; // long gates and a one-sample trigger
-                if k % 6000 == 0 || k % 24000 == 6001 {
-                    if on { chim_note_on(v, l, (k / 12000) % n) } else { chim_note_off(v) }
+            for (words, options) in [("twinkle strengths, I wonder", 0), ("goat bed sleep below coat", 1)] {
+                let text = std::ffi::CString::new(words).unwrap();
+                let l = chim_lyrics_build(text.as_ptr(), female, std::ptr::null(), options, options);
+                let n = chim_lyrics_len(l);
+                assert_eq!(n, 6, "syllables");
+                let mut peak = 0f32;
+                COUNT.store(0, Ordering::Relaxed);
+                ARMED.store(true, Ordering::Relaxed);
+                chim_set_lyrics(v, 1);
+                for k in 0..144000usize {
+                    let on = (k / 6000) % 2 == 0 || k % 24000 == 6000; // long gates and a one-sample trigger
+                    if k % 6000 == 0 || k % 24000 == 6001 {
+                        // Exercise both Classic and Connected, including a mode change in flight.
+                        if !on {
+                            chim_note_off(v);
+                        } else if k >= 96000 {
+                            chim_note_on_score(v, l, (k / 12000) % n, (k % 24000 == 0) as i32);
+                        } else {
+                            chim_note_on_timed(v, l, (k / 12000) % n, (k >= 48000) as i32);
+                        }
+                    }
+                    if k % 16 == 0 {
+                        p.gate = if on { 1.0 } else { 0.0 };
+                        chim_set(v, &p);
+                    }
+                    if k % 1200 == 0 {
+                        vis::chim_vis_capture(v, &mut *vis); // gesture labels in the score
+                    }
+                    chim_render(v, &mut s, 1);
+                    peak = peak.max(s.abs());
                 }
-                if k % 16 == 0 {
-                    p.gate = if on { 1.0 } else { 0.0 };
-                    chim_set(v, &p);
-                }
-                if k % 1200 == 0 {
-                    vis::chim_vis_capture(v, &mut *vis); // gesture labels in the score
-                }
-                chim_render(v, &mut s, 1);
-                peak = peak.max(s.abs());
+                chim_set_lyrics(v, 0);
+                ARMED.store(false, Ordering::Relaxed);
+                assert_eq!(COUNT.load(Ordering::Relaxed), 0, "lyrics path allocated (female={female})");
+                assert!(peak > 0.05 && chim_is_dead(v) == 0, "lyrics sing (peak {peak})");
+                chim_lyrics_free(l);
             }
-            chim_set_lyrics(v, 0);
-            ARMED.store(false, Ordering::Relaxed);
-            assert_eq!(COUNT.load(Ordering::Relaxed), 0, "lyrics path allocated (female={female})");
-            assert!(peak > 0.05 && chim_is_dead(v) == 0, "lyrics sing (peak {peak})");
-            chim_lyrics_free(l);
             COUNT.store(0, Ordering::Relaxed);
             ARMED.store(true, Ordering::Relaxed);
             for k in 0..48000 {

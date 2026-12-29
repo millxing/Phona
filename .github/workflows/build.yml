@@ -71,7 +71,12 @@ jobs:
         run: |
           mkdir -p sdk
           curl -fsSL -o sdk/sdk.zip "https://vcvrack.com/downloads/Rack-SDK-${RACK_SDK_VERSION}-${{ matrix.platform }}.zip"
-          unzip -q sdk/sdk.zip -d sdk
+          # The Windows image has no unzip in Git Bash from version 20261213. 7z is on it.
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x -y -osdk sdk/sdk.zip > /dev/null
+          else
+            unzip -q sdk/sdk.zip -d sdk
+          fi
 
       - name: Rust
         run: |

@@ -88,6 +88,54 @@ int main(int argc, char** argv) {
     assert(m.sylShown == 0 && m.syl == 1);
     setGates(3, 0.f); tick((int)(rate*0.05f));
 
+    // Connected uses the same chord window. Switching back mid-note must not
+    // retrigger that chord or move the lyric cursor.
+    m.timing = Phona::CONNECTED;
+    voct.setChannels(4); gate.setChannels(4);
+    voct.setVoltage(0.75f, 3);
+    chordAt(4, (int)(rate*0.004f));
+    assert(out.getChannels() == 4 && m.sylShown == 1 && m.syl == 2 && m.chordMask == 0xf);
+    float chordPeak[4] = {};
+    for (int i=0;i<(int)(rate*0.25f);i++) {
+        tick(1);
+        for (int c=0;c<4;c++) chordPeak[c] = std::max(chordPeak[c], std::fabs(out.getVoltage(c)));
+    }
+    for (float p : chordPeak) assert(p > 0.1f);
+    m.timing = Phona::CLASSIC; tick(64);
+    assert(m.sylShown == 1 && m.syl == 2);
+    setGates(4, 0.f); tick((int)(rate*0.05f));
+    voct.setChannels(3); gate.setChannels(3);
+
+    // Absolute Songz cues. Start on word 3, hold through a pitch change,
+    // rewind, reset in mid-cue, pause and resume at a different address.
+    m.timing = Phona::SCORE;
+    auto cue = [&](float v, bool running = true) {
+        gate.setVoltage(v, 0);
+        gate.setVoltage(running ? 10.f : 0.f, 1);
+        tick((int)(rate * .005f));
+    };
+    cue(-1.003f);
+    assert(m.sylShown == 2 && out.getChannels() == 1 && m.lanes[0].lyrGate);
+    voct.setVoltage(-.25f, 0); tick((int)(rate * .35f));
+    assert(m.sylShown == 2 && m.syl == 3);
+    cue(1.001f);
+    assert(m.sylShown == 0);
+    m.inputs[Phona::RESET_INPUT].setVoltage(10.f); tick(1);
+    m.inputs[Phona::RESET_INPUT].setVoltage(0.f); cue(-1.004f);
+    assert(m.sylShown == 3 && m.lanes[0].lyrGate);
+    cue(-1.004f, false);
+    assert(!m.lanes[0].lyrGate);
+    cue(1.002f);
+    assert(m.sylShown == 1 && m.lanes[0].lyrGate);
+    cue(1.006f);
+    assert(!m.lanes[0].lyrGate);
+    cue(10.f);
+    assert(!m.lanes[0].lyrGate);
+    gate.setChannels(1); gate.setVoltage(1.002f, 0); tick(256);
+    assert(!m.lanes[0].lyrGate);
+    gate.setChannels(3); setGates(3, 0.f); tick(256);
+    m.timing = Phona::CLASSIC;
+
     // Beatbox stays mono: one output channel, voice 1 only.
     m.setBeatMode(true); m.setLyrics("B t"); ready(); tick(64);
     assert(out.getChannels() == 1);

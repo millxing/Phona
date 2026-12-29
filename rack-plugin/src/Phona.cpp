@@ -41,7 +41,7 @@ struct Phona : McpMenuModule {
 	// Keep this order: programs that control Rack use these numbers.
 	enum MenuParamId {
 		MENU_VOICES_PARAM = PARAMS_LEN, MENU_QUALITY_PARAM, MENU_MODE_PARAM, MENU_TEXT_PARAM, MENU_CLEAR_PARAM,
-		ALL_PARAMS_LEN
+		MENU_TIMING_PARAM, MENU_BALANCE_PARAM, MENU_DICTION_PARAM, ALL_PARAMS_LEN
 	};
 	enum InputId {
 		VOCT_INPUT, GLIDE_INPUT, VIBDEPTH_INPUT, VIBRATE_INPUT,
@@ -86,7 +86,7 @@ struct Phona : McpMenuModule {
 		int version;
 		int body;
 		int n;
-		bool keep; // same text and body as the build before (only the Lab's values changed): the song goes on
+		bool keep; // same text and body as the build before (only voicing or Lab settings changed): the song goes on
 		std::vector<std::array<char, 32>> texts; // each syllable's spelling, for Phona View (audio thread reads)
 		// From a Phona Script: the phrases are joined into one text; phrase i is items
 		// pStart[i] .. pStart[i] + pLen[i] - 1 (syllables, or beat symbols). pLen 0 = no phrase.
@@ -94,11 +94,22 @@ struct Phona : McpMenuModule {
 		int pStart[PhonaScript::SLOTS];
 		int pLen[PhonaScript::SLOTS];
 	};
-	std::mutex lyricsMutex;                // guards `lyrics` and `sylTexts` (UI and worker threads only)
+	// Only the UI and worker share text. Never touch it on the audio thread.
+	struct LyricMap {
+		std::vector<std::string> rows;
+		int gates = 0, checks = 0;
+	};
+	std::mutex lyricsMutex;
+	LyricMap lyricMap;
 	std::string lyrics;
 	std::vector<std::string> sylTexts;     // spelling of each syllable, for the panel
 	std::atomic<int> lyricsVersion{0};
 	std::atomic<bool> beatMode{false};
+	enum LyricTiming { CLASSIC, CONNECTED, SCORE };
+	std::atomic<int> timing{CLASSIC};
+	std::atomic<bool> vowelBalance{false}, englishDiction{false};
+	bool scoreActive = false;
+	int lastCue = 0;
 	std::atomic<int> beatShown{-1}; // -1 waiting, 0 rest, 1 B, 2 Pf, 3 t, 4 invalid
 	bool voiceBeat = false;
 	// Delay each edge, including multiple edges inside 1ms. Fixed storage covers the
@@ -169,6 +180,9 @@ struct Phona : McpMenuModule {
 		menuSetting("Text mode", 0, 1, [this]() { return beatMode.load() ? 1 : 0; }, [this](int v) { setBeatMode(v == 1); }, {"Lyrics", "Beatbox"});
 		menuText("Text (lyrics, or a beatbox pattern)", [this]() { return getLyrics(); }, [this](const std::string& s) { setLyrics(s); });
 		menuCommand("Clear text", [this](ModuleWidget*) { setLyrics(""); });
+		menuSetting("Lyric timing", CLASSIC, SCORE, [this]() { return timing.load(); }, [this](int v) { timing = v; }, {"Classic", "Connected", "Score"});
+		menuSetting("Balance sung vowels", 0, 1, [this]() { return vowelBalance.load(); }, [this](int v) { vowelBalance = v != 0; }, {"Off", "On"});
+		menuSetting("English diction", 0, 1, [this]() { return englishDiction.load(); }, [this](int v) { englishDiction = v != 0; }, {"Off", "On"});
 		configWithMenus(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		chim_tune_default(tuneCur);
 		for (int i = 0; i < CHIM_TUNE_N; i++) tuneShared[i] = tuneCur[i];
@@ -268,10 +282,19 @@ struct Phona : McpMenuModule {
 		json_object_set_new(root, "voices", json_integer(polyMax.load()));
 		json_object_set_new(root, "quality", json_string(eco.load() ? "eco" : "full"));
 		json_object_set_new(root, "lyrics", json_string(getLyrics().c_str()));
+		const int mode = timing.load();
+		if (mode == CONNECTED) json_object_set_new(root, "connected", json_true());
+		if (mode == SCORE) json_object_set_new(root, "scoreTiming", json_true());
+		if (vowelBalance.load()) json_object_set_new(root, "vowelBalance", json_true());
+		if (englishDiction.load()) json_object_set_new(root, "englishDiction", json_true());
 		return root;
 	}
 	void dataFromJson(json_t* root) override {
 		setBeatMode(json_is_true(json_object_get(root, "beatbox")));
+		vowelBalance = json_is_true(json_object_get(root, "vowelBalance"));
+		englishDiction = json_is_true(json_object_get(root, "englishDiction"));
+		timing = json_is_true(json_object_get(root, "scoreTiming")) ? SCORE :
+			(json_is_true(json_object_get(root, "connected")) ? CONNECTED : CLASSIC);
 		json_t* v = json_object_get(root, "voices");
 		setPolyMax(v && json_is_integer(v) ? (int) json_integer_value(v) : 1); // older patches: mono
 		// Full only when chosen in 2.4.1 or later. Older patches load in Eco, also 2.3.0/2.4.0 patches
@@ -284,6 +307,9 @@ struct Phona : McpMenuModule {
 	void onReset(const ResetEvent& e) override {
 		Module::onReset(e);
 		setBeatMode(false);
+		timing = CLASSIC;
+		vowelBalance = false;
+		englishDiction = false;
 		setLyrics("");
 		setPolyMax(1);
 		eco = true;
@@ -300,6 +326,37 @@ struct Phona : McpMenuModule {
 		delete b;
 	}
 
+	// Number Script phrases locally, just like the Score cue selector.
+	static LyricMap makeLyricMap(const std::string& text, const int* starts = nullptr, const int* lengths = nullptr) {
+		LyricMap map;
+		if (text.empty()) return map;
+		char* preview = chim_lyrics_preview(text.c_str());
+		if (!preview) return map;
+		std::istringstream in(preview);
+		chim_lyrics_preview_free(preview);
+		std::string line;
+		while (std::getline(in, line)) {
+			if (line.empty()) continue;
+			if (line[0] == '!' || line[0] == '?') map.checks++;
+			if (line[0] == '!') {
+				map.rows.push_back("Check   " + line.substr(1));
+				continue;
+			}
+			int i = map.gates++;
+			std::string address = std::to_string(i + 1);
+			if (starts && lengths) {
+				for (int j = 0; j < PhonaScript::SLOTS; j++) {
+					if (i >= starts[j] && i < starts[j] + lengths[j]) {
+						address = "Phrase " + std::to_string(j + 1) + " / " + std::to_string(i - starts[j] + 1);
+						break;
+					}
+				}
+			}
+			map.rows.push_back(address + "   " + line.substr(1));
+		}
+		return map;
+	}
+
 	// Worker: builds whatever the audio thread currently wants, retries failures with backoff.
 	void work() {
 		int builtBody = -1, builtN = 0;
@@ -307,6 +364,7 @@ struct Phona : McpMenuModule {
 		float builtRate = 0.f;
 		int backoff = 0;
 		int builtLyrVersion = -1, builtLyrBody = -1, builtTune = 0;
+		bool builtBalance = false, builtDiction = false;
 		while (running) {
 			destroy(outgoing.exchange(nullptr));
 			destroyLyr(lyrOutgoing.exchange(nullptr));
@@ -315,7 +373,8 @@ struct Phona : McpMenuModule {
 			int lv = lyricsVersion.load();
 			int tv = tuneVersion.load();
 			bool beat = beatMode.load();
-			if (lv != builtLyrVersion || b != builtLyrBody || tv != builtTune) {
+			bool balance = vowelBalance.load(), diction = englishDiction.load();
+			if (lv != builtLyrVersion || b != builtLyrBody || tv != builtTune || balance != builtBalance || diction != builtDiction) {
 				std::string text;
 				{
 					std::lock_guard<std::mutex> lock(lyricsMutex);
@@ -346,7 +405,7 @@ struct Phona : McpMenuModule {
 						}
 						else {
 							chim_lyrics_free(l); // the text before this phrase
-							l = chim_lyrics_new(text.c_str(), b == 1 ? 1.0 : 0.0, tune);
+							l = chim_lyrics_build(text.c_str(), b == 1 ? 1.0 : 0.0, tune, balance, diction);
 							len = (int) chim_lyrics_len(l);
 						}
 						pStart[i] = end;
@@ -354,7 +413,7 @@ struct Phona : McpMenuModule {
 						end = std::max(end, len);
 					}
 				}
-				else if (!beat && !text.empty()) l = chim_lyrics_new(text.c_str(), b == 1 ? 1.0 : 0.0, tune);
+				else if (!beat && !text.empty()) l = chim_lyrics_build(text.c_str(), b == 1 ? 1.0 : 0.0, tune, balance, diction);
 				int n = (int) chim_lyrics_len(l);
 				std::vector<std::string> texts;
 				for (int i = 0; i < n; i++) {
@@ -362,9 +421,13 @@ struct Phona : McpMenuModule {
 					chim_lyrics_text(l, i, buf, sizeof(buf));
 					texts.push_back(buf);
 				}
+				LyricMap map;
+				const bool changed = lv != builtLyrVersion;
+				if (changed && !beat) map = makeLyricMap(text, scr ? pStart : nullptr, scr ? pLen : nullptr);
 				{
 					std::lock_guard<std::mutex> lock(lyricsMutex);
 					sylTexts = texts;
+					if (changed) lyricMap = std::move(map);
 				}
 				bool keep = lv == builtLyrVersion && b == builtLyrBody;
 				BuiltLyr* fresh = new BuiltLyr{l, {}, beat, lv, b, n, keep, {}, scr, {}, {}};
@@ -389,6 +452,8 @@ struct Phona : McpMenuModule {
 				}
 				destroyLyr(lyrIncoming.exchange(fresh));
 				builtTune = tv;
+				builtBalance = balance;
+				builtDiction = diction;
 				builtLyrVersion = lv;
 				builtLyrBody = b;
 			}
@@ -493,6 +558,19 @@ struct Phona : McpMenuModule {
 		scriptSrcSeq = q;
 		scriptOn = true;
 		lyricsVersion++;
+	}
+
+	// Songz sends the absolute syllable number in millivolts above 1 V.
+	// Negative means compact. RUN closes the voice when Songz holds CV at pause.
+	int scoreCue() {
+		Input& in = inputs[GATE_INPUT];
+		if (in.getChannels() < 2 || !(in.getVoltage(1) >= GATE_THRESHOLD)) return 0;
+		float v = in.getVoltage();
+		float magnitude = std::fabs(v);
+		if (!(magnitude > 1.f && magnitude < 10.f)) return 0;
+		int address = (int) std::round((magnitude - 1.f) * 1000.f);
+		if (address < 1 || address > 8999) return 0;
+		return v < 0.f ? -address : address;
 	}
 
 	// The next item (syllable or beat symbol) of `n` in `from`. With a Phona Script: from the
@@ -622,7 +700,7 @@ struct Phona : McpMenuModule {
 		ChimVoice* const* voice = active->voice;
 
 		// New lyrics. With new text the voices must drop their pointers to the old ones before the
-		// worker frees them. With the same text (a Lab value changed) the song goes on: the new
+		// worker frees them. With the same text (a voice setting changed) the song goes on: the new
 		// plans wait until no syllable is held, because only then does a voice read nothing
 		// from the old ones.
 		if (lyrOutgoing.load() == nullptr) {
@@ -670,8 +748,14 @@ struct Phona : McpMenuModule {
 			beatShown = -1;
 			ctrl = 0;
 		}
+		const int mode = timing.load();
+		const bool scored = !wantBeat && mode == SCORE;
+		const bool changeRouting = scored != scoreActive;
+		scoreActive = scored;
+		if (changeRouting) { lastCue = 0; chordLeft = 0; }
 		for (int c = 0; c < nv; c++) {
-			if (wantLyr == lanes[c].lyr) continue;
+			if (!changeRouting && wantLyr == lanes[c].lyr) continue;
+			if (c == 0) lastCue = 0;
 			chim_set_lyrics(voice[c], wantLyr ? 1 : 0);
 			lanes[c].lyr = wantLyr;
 			lanes[c].lyrGate = false;
@@ -681,13 +765,19 @@ struct Phona : McpMenuModule {
 		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f)) {
 			syl = 0;
 			chordLeft = 0;
+			if (scored && wantLyr) {
+				chim_set_lyrics(voice[0], 1);
+				lastCue = 0;
+				lanes[0].lyrDelay = 0;
+				lanes[0].lyrGate = false;
+			}
 			if (wantBeat) { chim_beat_hit(voice[0], 0); beatShown = -1; }
 		}
 
 		// Voices that sound: the channel count of V/OCT or GATE, up to the voices built. A voice
 		// above that count gets a closed gate; it still renders until silent, but is not output.
 		int channels = std::max(inputs[VOCT_INPUT].getChannels(), inputs[GATE_INPUT].getChannels());
-		int nOut = clamp(channels, 1, nv);
+		int nOut = scored ? 1 : clamp(channels, 1, nv);
 		bool gatePatched = inputs[GATE_INPUT].isConnected();
 		float gates[MAX_VOICES];
 		for (int c = 0; c < nv; c++) {
@@ -732,7 +822,39 @@ struct Phona : McpMenuModule {
 		// Lyrics: each time a voice's gate opens, it sings the next syllable (or its chord's);
 		// when the gate closes, the syllable ends (the Rust side keeps a trigger-length gate open
 		// until the vowel has sounded).
-		if (wantLyr) {
+		if (scored) {
+			// Allow one millisecond for signals traveling different cable lengths.
+			// A new address is independent of earlier edges, even after a jump.
+			Lane& L = lanes[0];
+			const int cue = wantLyr ? scoreCue() : 0;
+			if (cue != lastCue) {
+				if (lastCue && wantLyr) chim_note_off(voice[0]);
+				lastCue = cue;
+				L.lyrGate = false;
+				L.lyrDelay = cue ? std::max(1, (int) (args.sampleRate * 0.001f)) : 0;
+			}
+			if (L.lyrDelay > 0 && --L.lyrDelay == 0 && cue) {
+				int i = std::abs(cue) - 1;
+				int n = activeLyr->n;
+				if (activeLyr->script) {
+					nextItem(activeLyr, n); // apply any newly selected Script phrase
+					if (curPhrase >= 0) {
+						int base = activeLyr->pStart[curPhrase];
+						n = std::min(n, base + activeLyr->pLen[curPhrase]);
+						i += base;
+					}
+				}
+				if (i < n) {
+					chim_note_on_score(voice[0], activeLyr->l, i, cue < 0);
+					sylShown = i;
+					syl = (i + 1) % activeLyr->n;
+					if (i < (int) activeLyr->texts.size()) std::memcpy(L.syllable, activeLyr->texts[i].data(), sizeof(L.syllable));
+					L.lyrGate = true;
+				}
+			}
+			gates[0] = L.lyrGate ? 1.f : 0.f;
+		}
+		else if (wantLyr) {
 			if (chordLeft > 0) chordLeft--;
 			for (int c = 0; c < nv; c++) {
 				Lane& L = lanes[c];
@@ -750,7 +872,7 @@ struct Phona : McpMenuModule {
 						&& lyrPending->body == active->body && lyrOutgoing.load() == nullptr && lyricsIdle(c);
 					BuiltLyr* from = swap ? lyrPending : activeLyr;
 					int s = pickSyllable(c, from, from->n, args.sampleRate);
-					chim_note_on(voice[c], from->l, s); // with a swap: reads the old plans for the last time
+					chim_note_on_timed(voice[c], from->l, s, mode == CONNECTED); // last read of the old plans on a swap
 					if (swap) {
 						lyrOutgoing.store(activeLyr);
 						activeLyr = lyrPending;
@@ -1202,6 +1324,50 @@ struct LyricsField : ui::TextField {
 	}
 };
 
+struct PronunciationItem : ui::MenuItem {
+	Phona* module = nullptr;
+
+	void step() override {
+		int gates, checks;
+		{
+			std::lock_guard<std::mutex> lock(module->lyricsMutex);
+			gates = module->lyricMap.gates;
+			checks = module->lyricMap.checks;
+		}
+		text = "Pronunciation";
+		rightText = std::to_string(gates) + (gates == 1 ? " syllable" : " syllables");
+		if (checks) rightText += ", check " + std::to_string(checks);
+		rightText += "  " + std::string(RIGHT_ARROW);
+		ui::MenuItem::step();
+	}
+
+	ui::Menu* createChildMenu() override {
+		auto* child = new ui::Menu;
+		std::vector<std::string> rows;
+		{
+			std::lock_guard<std::mutex> lock(module->lyricsMutex);
+			rows = module->lyricMap.rows;
+		}
+		child->addChild(createMenuLabel("Gate   Word   [IPA]   Stress or alternate reading"));
+		if (rows.empty()) child->addChild(createMenuLabel("Enter lyrics to see their pronunciation"));
+		if (rows.size() <= 20) {
+			for (const auto& row : rows) child->addChild(createMenuLabel(row));
+		}
+		else {
+			for (size_t i = 0; i < rows.size(); i += 16) {
+				const size_t end = std::min(rows.size(), i + 16);
+				std::vector<std::string> page(rows.begin() + i, rows.begin() + end);
+				std::string range = "Rows " + std::to_string(i + 1) + " to " + std::to_string(end);
+				child->addChild(createSubmenuItem(range, "", [page](ui::Menu* sub) {
+					for (const auto& row : page) sub->addChild(createMenuLabel(row));
+				}));
+			}
+		}
+		child->addChild(createMenuLabel("Replace one word with [IPA] to change how it sounds"));
+		return child;
+	}
+};
+
 void PhonaWidget::appendContextMenu(Menu* menu) {
 	Phona* module = getModule<Phona>();
 	if (!module) return;
@@ -1216,6 +1382,15 @@ void PhonaWidget::appendContextMenu(Menu* menu) {
 	menu->addChild(new MenuSeparator);
 	menu->addChild(createCheckMenuItem("Lyrics mode", "", [=]() { return !module->beatMode.load(); }, [=]() { module->setBeatMode(false); }));
 	menu->addChild(createCheckMenuItem("Beatbox mode", "", [=]() { return module->beatMode.load(); }, [=]() { module->setBeatMode(true); }));
+	menu->addChild(createIndexSubmenuItem("Lyric timing", {"Classic", "Connected", "Score"},
+		[=]() { return (size_t) module->timing.load(); },
+		[=](size_t i) { module->timing = (int) i; }));
+	if (module->timing.load() == Phona::SCORE)
+		menu->addChild(createMenuLabel("Score: merge syllable cues and Songz RUN into GATE"));
+	menu->addChild(createCheckMenuItem("Balance sung vowels", "", [=]() { return module->vowelBalance.load(); },
+		[=]() { module->vowelBalance = !module->vowelBalance.load(); }));
+	menu->addChild(createCheckMenuItem("English diction", "", [=]() { return module->englishDiction.load(); },
+		[=]() { module->englishDiction = !module->englishDiction.load(); }));
 	menu->addChild(createMenuLabel("Lyrics: next syllable per gate; empty = vowel"));
 	menu->addChild(createMenuLabel("IPA in brackets or slashes: [twɪŋ.kəl] /stɑɹ/"));
 	menu->addChild(createMenuLabel("Beatbox: B kick, Pf snare, t hat, . rest"));
@@ -1225,6 +1400,11 @@ void PhonaWidget::appendContextMenu(Menu* menu) {
 	field->module = module;
 	field->setText(module->getLyrics());
 	menu->addChild(field);
+	if (!module->beatMode.load()) {
+		auto* item = new PronunciationItem;
+		item->module = module;
+		menu->addChild(item);
+	}
 	menu->addChild(createMenuItem("Clear text", "", [=]() { module->setLyrics(""); }));
 }
 

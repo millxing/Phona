@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/millxing/Phona/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/millxing/Phona/releases/tag/v2.8.0"><b>2.8.0 community test</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#phona-the-voice"><b>Manual</b></a> ·
   <a href="#watch-and-listen"><b>Demos</b></a>
@@ -31,6 +32,14 @@ by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plu
 
 **AI disclosure:** this plugin was vibe coded. AI agents wrote its code. See
 [How Phona was made](#how-phona-was-made).
+
+## Try the 2.8.0 prerelease
+
+[Download the community build](https://github.com/millxing/Phona/releases/tag/v2.8.0)
+for Rack 2. The stable download is still 2.5.0. See the
+[quick listening test](rack-plugin/docs/testing-english.md) to compare English diction,
+vowel levels and the timing of connected notes. These controls are optional.
+Existing patches start with their previous settings.
 
 ## Watch and listen
 
@@ -131,8 +140,7 @@ Phona is not in the VCV Library yet. Download it from Releases.
 
 4. Start Rack. Rack unpacks the file.
 
-The Apple Silicon build is signed and notarized by Apple. The Windows, Linux and Intel Mac builds are
-not signed. All four builds pass the same automatic tests.
+Check the release notes for each build's signing status and test results.
 
 > [!IMPORTANT]
 > **If you have version 2.4.1 or older:** the plugin name changed from `Phona` to `Spunoza` in 2.5.0.
@@ -271,11 +279,15 @@ value. The panel shows the values of voice 1.
 | **Polyphony (max voices)** | 1 to 4. See [Polyphony](#polyphony). |
 | **Quality** | **Eco** (the default) or **Full (more CPU)**. See [Quality and CPU](#quality-and-cpu). |
 | **Lyrics mode / Beatbox mode** | What the text field does. See [Sing words](#sing-words) and [Beatbox](#beatbox). |
+| **Lyric timing** | **Classic** (the default), **Connected** for live gates, or **Score** for written cues. |
+| **Balance sung vowels** | Smoothly lift quiet sung vowels by up to 4 dB. Off by default. |
+| **English diction** | Shape the L after S and the K and G in words like “coat” and “goat.” Adjust final B and D and the effort on weak syllables. Off by default. |
+| **Pronunciation** | See the syllable count, spelling, IPA and words to check. |
 | **Text field** | The words, or the beat pattern. |
 | **Clear text** | Removes the text. Phona then sings plain vowels again. |
 
 Rack saves these settings and the text in the patch. Initialize (Ctrl+I or Cmd+I) clears the text and
-sets one voice, Eco quality and lyrics mode.
+sets one voice, Eco quality, lyrics mode and Classic timing.
 
 ## Sing words
 
@@ -293,6 +305,58 @@ sets one voice, Eco quality and lyrics mode.
 | After the last syllable | The text starts again at the first syllable. |
 
 A very short trigger also sings a full, short syllable. RESET goes back to the first syllable.
+
+**Singing a fast line**
+
+Right-click Phona and choose **Lyric timing → Connected**. The change starts on the next
+syllable. Phona lets the last breath finish when you leave a rest. When a new gate arrives,
+it cuts the breath short and can start forming the next word as the previous one ends.
+For very close gates it also shortens consonants to give the sung vowel more time.
+
+The timing follows the spacing of recent gates. After an abrupt speed change it takes a
+note to adjust. If several consonants still blur together, leave more space between those
+notes. **Classic** keeps the original timing and is selected for older patches. This setting
+has no effect on plain vowels or Beatbox.
+
+**Singing from Songz**
+
+For a written melody, **Lyric timing → Score** lets the consonants start before the beat.
+It needs a [prepared Songz cue lane](rack-plugin/tools/phona-score/README.md) and one
+Fundamental Merge. Patch that lane into Merge 1 and Songz RUN into Merge 2, then patch
+Merge to Phona GATE. The note lane still controls V/OCT. Paste the matching lyrics in
+Phona. Each cue selects its own syllable so you can start in the middle of a line.
+Use Classic or Connected for a normal keyboard gate.
+
+**Check the words before playing**
+
+Open **Pronunciation** below the lyrics. The gate numbers show where each syllable
+lands. With Phona Script the numbers start over in each phrase. A question about
+spelling means the word may need a pronunciation override. A word with no vowel
+takes no gate. Replace a word with IPA in brackets to choose a different reading.
+For example, `read [ɹɛd]` sings the present and past forms in that order.
+`close [kloʊs]` uses the verb first, then the adjective.
+
+**Balance sung vowels** follows the vowel, pitch and body. While it is on, the
+dimmed VOWEL knob no longer sets the overall level of the lyric. **English diction**
+leaves more vowel time before a single final B or D and softens the release.
+It also lowers the pressure on unstressed syllables. The tongue moves farther
+back for the L in “sleep” and “slip.” The singer starts voicing the G in
+“goat” earlier and gives the K in “coat” a longer puff of air.
+
+In “gold” and “glow” the singer holds a steady O, like `[gold]` and `[glo]`.
+This leaves room for LD in “gold” and gives “glow” a cleaner ending.
+“Gold” uses the ordinary G to avoid a nasal attack. “Glass,” “green” and
+“gate” keep their usual sounds.
+
+The Pronunciation list shows the dictionary sounds. To keep the earlier L
+or G for just one word with diction on, try `[slip]` for “sleep” or `[goʊt]`
+for “goat.” The new consonant changes leave explicit IPA alone.
+
+Both switches work with all three timing choices and take
+effect as new plans become available between notes. Turn both off for the
+earlier sound. In the optional score helper, use `--diction` to match the
+diction switch and leave room for final consonants. Add `--stress` to shorten
+weak syllables. Omit both flags to reproduce the original cue timing.
 
 **How to write the text**
 
@@ -339,7 +403,7 @@ Use IPA in these conditions:
 - You want a sound or a word of a language other than English.
 - You want syllables that are not words.
 
-For an English word that the dictionary knows, IPA gives the same sound as the word.
+With English diction off, matching IPA and dictionary sounds use the same gestures. With diction on, the dictionary also supplies word stress.
 
 You can copy IPA text from a dictionary or from an IPA keyboard on the web and paste it into the text
 field.
@@ -565,6 +629,9 @@ knob on the panel and Rack does not save them. The module saves the settings in 
 | 31 | `Menu: Text mode` | 0 = Lyrics, 1 = Beatbox |
 | 32 | `Menu: Text (lyrics, or a beatbox pattern)` | Text. See below. |
 | 33 | `Action: Clear text` | 1 = remove the text |
+| 34 | `Menu: Lyric timing` | 0 = Classic, 1 = Connected, 2 = Score (prepared cue and RUN) |
+| 35 | `Menu: Balance sung vowels` | 0 = Off, 1 = On |
+| 36 | `Menu: English diction` | 0 = Off, 1 = On |
 
 **Phona Script**
 

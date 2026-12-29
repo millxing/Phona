@@ -38,6 +38,10 @@ void chim_set_tune(ChimVoice* v, const double* tune);
 /* 1 when no syllable is held (the voice then reads nothing from its lyrics). Real-time safe. */
 int chim_lyrics_idle(const ChimVoice* v);
 ChimLyrics* chim_lyrics_new(const char* text, double female, const double* tune);
+ChimLyrics* chim_lyrics_build(const char* text, double female, const double* tune, int balance, int diction);
+/* Worker only. Free each non-null result with chim_lyrics_preview_free. */
+char* chim_lyrics_preview(const char* text);
+void chim_lyrics_preview_free(char* text);
 void chim_lyrics_free(ChimLyrics* l);
 size_t chim_lyrics_len(const ChimLyrics* l);
 void chim_lyrics_text(const ChimLyrics* l, size_t i, char* buf, size_t n);
@@ -46,6 +50,10 @@ void chim_lyrics_text(const ChimLyrics* l, size_t i, char* buf, size_t n);
 void chim_set_lyrics(ChimVoice* v, int on);
 /* Gate opened / closed in lyrics mode: sing syllable i, end the syllable. Real-time safe. */
 void chim_note_on(ChimVoice* v, const ChimLyrics* l, size_t i);
+/* As above, with the lyric timing choice sampled at this onset. Zero selects Classic. */
+void chim_note_on_timed(ChimVoice* v, const ChimLyrics* l, size_t i, int connected);
+/* Pre-timed score cue. The caller selects the syllable and its articulation. */
+void chim_note_on_score(ChimVoice* v, const ChimLyrics* l, size_t i, int compact);
 void chim_note_off(ChimVoice* v);
 /* Phona View: a snapshot of one voice's anatomy (midsagittal outlines, body cm, x forward, y up,
    glottis near the origin) and sound. Layout must match `ChimVis` in vis.rs. */
