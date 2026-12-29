@@ -20,7 +20,6 @@
 
 <p align="center">
   <a href="https://github.com/millxing/Phona/releases/latest"><b>Download</b></a> ·
-  <a href="https://github.com/millxing/Phona/releases/tag/v2.8.0"><b>2.8.0 community test</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#phona-the-voice"><b>Manual</b></a> ·
   <a href="#watch-and-listen"><b>Demos</b></a>
@@ -33,13 +32,18 @@ by Jameson Hodge (MIT). Phona puts that engine in a set of Rack modules. The plu
 **AI disclosure:** this plugin was vibe coded. AI agents wrote its code. See
 [How Phona was made](#how-phona-was-made).
 
-## Try the 2.8.0 prerelease
+## What’s new in 2.8.0
 
-[Download the community build](https://github.com/millxing/Phona/releases/tag/v2.8.0)
-for Rack 2. The stable download is still 2.5.0. See the
-[quick listening test](rack-plugin/docs/testing-english.md) to compare English diction,
-vowel levels and the timing of connected notes. These controls are optional.
-Existing patches start with their previous settings.
+Phona can now start consonants ahead of the beat in a prepared Songz score.
+For a keyboard or sequencer, choose **Lyric timing → Connected** to help
+syllables flow together as you play. **Classic** remains the default.
+
+Right-click Phona to turn on **English diction** or **Balance sung vowels**.
+The **Pronunciation** menu shows how words split into syllables and which
+gate sings each one. You can also enter individual sounds in IPA.
+
+[Release notes](https://github.com/millxing/Phona/releases/tag/v2.8.0) ·
+[English lyric examples](rack-plugin/docs/testing-english.md)
 
 ## Watch and listen
 
@@ -116,10 +120,8 @@ flowchart LR
 
 ## Download and install
 
-Phona is not in the VCV Library yet. Download it from Releases.
-
-1. Download the newest `.vcvplugin` file for your system from
-   [Releases](https://github.com/millxing/Phona/releases/latest).
+1. Download the `Spunoza` file ending in `.vcvplugin` for your system from the
+   [latest release](https://github.com/millxing/Phona/releases/latest).
 
    | Your system | File name ends with |
    |---|---|
@@ -140,15 +142,14 @@ Phona is not in the VCV Library yet. Download it from Releases.
 
 4. Start Rack. Rack unpacks the file.
 
-Check the release notes for each build's signing status and test results.
+Both Mac builds of 2.8.0 are signed with an Apple Developer ID and notarized by Apple.
+The Windows and Linux builds are unsigned.
 
 > [!IMPORTANT]
 > **If you have version 2.4.1 or older:** the plugin name changed from `Phona` to `Spunoza` in 2.5.0.
 > Before you install, remove the old `Phona` folder and the old `Phona-*.vcvplugin` files from the
 > plugins folder. If you keep them, Rack shows each module two times. Patches saved with 2.4.1 or
 > older show the modules as missing. Add the modules again in those patches.
-
-Windows and Linux testers: see [the tester guide](rack-plugin/docs/testing-windows-linux.md).
 
 ## Quick start
 
@@ -686,19 +687,16 @@ knob on the panel and Rack does not save them. The module saves the settings in 
 | A syllable comes late. | The vowel starts after the first consonants. See [Sing words](#sing-words). |
 | A word sounds wrong. | Write it as it sounds, or split it with hyphens. |
 | A View, Scope or Script shows "PLACE NEXT TO PHONA", or its link light is off. | The module must touch Phona or a Phona expander. Remove gaps and modules of other plugins from the chain. |
-| The light is red. | A voice stopped because of an error. Wait one second. If the light stays red, please [report it](https://github.com/millxing/Phona/issues) with your settings. |
+| The light is red. | A voice stopped because of an error. Give Phona a moment to rebuild the voice, then play the note again. |
 | Rack shows each module two times. | Old `Phona` files from 2.4.1 or older are in the plugins folder. Remove them. |
 | An old patch shows missing modules. | The plugin name changed in 2.5.0. Add the modules again. |
 | The CPU use is too high. | Use Eco quality and fewer voices. See [Quality and CPU](#quality-and-cpu). |
 
-To report a problem, open an [issue](https://github.com/millxing/Phona/issues). Include your system,
-the Rack version, the sample rate and the Phona version.
-
 ## Known limits
 
 - The dictionary is English only. For other languages, write the sounds in IPA.
-- In lyrics mode, the vowel comes after the first consonants. Phona cannot know the next gate before
-  it arrives, so it cannot start consonants early.
+- With live gates, consonants start when the gate opens. To put the vowel on the beat,
+  send the gate early or use Score timing with prepared Songz cues.
 - Some consonants are hard to tell apart, for example "pie" and "bye".
 - Beatbox mode is experimental and mono.
 - Phona View and Phona Scope do not show beatbox mode.
@@ -713,8 +711,7 @@ instructions.
 - **Models:** Claude Fable 5.2, Claude Opus 5.5, GPT-6.2 Astra and GPT-6.2 Sol.
 - **Verification:** agents did independent verifications of the code of other agents. This was done
   again and again during development.
-- **Panel design:** a panel of agents gave feedback on the UI and UX elements of the module panels.
-  The design changed after each round of feedback.
+- **Panel design:** agents reviewed the module panels over several rounds of design changes.
 
 This disclosure is about the Phona plugin code in this repository. The Chimera engine is a separate
 project by Jameson Hodge.

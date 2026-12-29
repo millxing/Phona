@@ -1,17 +1,33 @@
-# Listen to English lyrics in Phona 2.8.0
+# Singing English lyrics in Phona 2.8.0
 
-This is a community prerelease for VCV Rack 2. It replaces the installed **Spunoza** plugin. Save a copy of any patch you use for testing. To go back, close Rack and reinstall the [stable build](https://github.com/millxing/Phona/releases/latest). Keep your test patches separate because older versions lack the new lyric settings.
+[Install Spunoza](../../README.md#download-and-install) and add **Phona** to a Rack patch.
+Connect your keyboard or sequencer to **V/OCT** and **GATE**. Connect **OUT** to your mixer
+or audio module. For a single pitch, you can leave **V/OCT** unpatched.
 
-## A two-minute test
+## Shape the pronunciation
 
-1. [Install the file for your platform](../../README.md#download-and-install). Use the [2.8.0 prerelease](https://github.com/millxing/Phona/releases/tag/v2.8.0). Add **Spunoza Phona**. Connect a keyboard or sequencer to **V/OCT** and **GATE** and listen to Phona through your usual output at a comfortable level. You can use a fixed pitch and gates alone.
-2. Right-click Phona, choose Lyrics mode and enter `glass green gold glow`. Play four notes around middle C. Give each word about a second and leave a short gap. Keep **Lyric timing** on **Classic**. Listen once with **English diction** off, then enable it, reset and repeat the same four notes.
-3. Listen for a distinct G in “gold,” the LD at its end, and a smooth final O in “glow.” Do you hear “cold,” “mole” or “close” instead? “Glass” and “green” are controls. They should sound much the same both times.
-4. Try `gold lights swim` and `let the street lights glow`. Play one note per word. Try **Connected** with shorter gaps. Keep the same pitches and gate lengths between passes. Can you hear the S in “lights”?
-5. Try `see two red sheep sleep`. Turn **Balance sung vowels** on and off. Do the quiet vowels stay audible without jumping out? Try the other voice and, if convenient, the other quality setting.
+Right-click Phona and enter `glass green gold glow` in the lyrics field. Play four notes,
+each about a second long, with a short gap between them. The next note starts the line again.
 
-**Score** expects a [prepared Songz cue and RUN signal](../tools/phona-score/README.md). Choose Classic or Connected for regular gates. The pronunciation menu shows dictionary sounds. To force the original vowel glides with English diction on, type `[goʊld] [gloʊ]`.
+Turn on **English diction** and repeat the line. Phona holds a steady O in “gold” and “glow.”
+This leaves more time for the LD in “gold” and smooths the end of “glow.” The opening sounds
+of “glass” and “green” stay the same.
 
-## What would help
+The **Pronunciation** menu shows the dictionary reading of each word. To keep the vowel
+glide in an individual word, enter its sounds in brackets. For example, `glass green [goʊld] [gloʊ]`
+keeps the original glides while English diction stays on.
 
-[Report your results on GitHub](https://github.com/millxing/Phona/issues). Include the words you entered, what you heard, and which setting helped. For a repeatable test, include the notes, tempo or gate spacing, body, quality, sample rate, operating system, Rack version and plugin version. A short dry recording of your own words is welcome. Please remove personal information and unrelated modules from shared patches.
+## Connect the words
+
+Enter `let the street lights glow` and play five notes. Choose **Lyric timing → Connected**
+for closely spaced gates. If the S in “lights” runs into “glow,” release the fourth note
+a little earlier. Leave the fifth note on the beat.
+
+For a written melody, **Score** timing can start consonants early so the vowel lands on the beat.
+It requires a [prepared Songz cue lane](../tools/phona-score/README.md) and the RUN signal.
+Use **Classic** or **Connected** for ordinary gates.
+
+## Balance the vowels
+
+Enter `see two red sheep sleep` and play five notes at the same pitch. **Balance sung vowels**
+lifts quieter vowels by up to 4 dB. Use **EFFORT** to shape the emphasis of the phrase.
